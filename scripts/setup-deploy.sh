@@ -428,6 +428,12 @@ step "'sipdex-github-actions', and copy it (Neon shows it once)."
 ask_secret NEON_API_KEY "Paste the Neon API key (hidden):"
 write_env NEON_API_KEY "$NEON_API_KEY"
 set_secret NEON_API_KEY "$NEON_API_KEY"
+# An older setup put it in the preview environment, whose copy would win over
+# this one in the Preview workflow.
+if gh secret list --env preview --json name --jq '.[].name' 2>/dev/null | grep -qx NEON_API_KEY; then
+  gh secret delete NEON_API_KEY --env preview >/dev/null &&
+    printf '  %s✓ removed%s the old NEON_API_KEY of the preview environment\n' "$GREEN" "$RESET"
+fi
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Neon: project"
