@@ -214,17 +214,6 @@ jget() {
     })' "$1"
 }
 
-# vercel_api METHOD PATH [JSON] calls the Vercel REST API in $VERCEL_ORG_ID.
-vercel_api() {
-  local method=$1 path=$2 url sep='?' args=()
-  [[ $path == *\?* ]] && sep='&'
-  url="https://api.vercel.com$path"
-  [[ -n "${VERCEL_ORG_ID:-}" ]] && url+="${sep}teamId=$VERCEL_ORG_ID"
-  [[ -n "${3:-}" ]] && args=(--data "$3")
-  curl -sS --fail-with-body -X "$method" -H "Authorization: Bearer $VERCEL_TOKEN" \
-    -H "Content-Type: application/json" "${args[@]}" "$url"
-}
-
 # neon_api METHOD PATH [JSON] calls the Neon API.
 neon_api() {
   local args=()
@@ -251,7 +240,7 @@ neon_branch() {
 }
 
 # neon_url BRANCH_ID [pooled] prints a connection string of the branch: direct
-# (migrations) or through the pooler (Vercel functions).
+# (migrations) or through the pooler (the Workers).
 neon_url() {
   local query
   query=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches/$1/databases" |
@@ -283,162 +272,101 @@ set_env_secret() {
   warn "skipped GitHub secret $name ($env): gh not ready; set it later"
 }
 
-# put_vercel_env PROJECT_ID KEY VALUE TARGET creates the encrypted variable,
-# or updates the one KEY already has for TARGET.
-put_vercel_env() {
-  local body env_id
-  env_id=$(vercel_api GET "/v10/projects/$1/env" |
-    jget "d.envs.find(e => e.key === '$2' && e.target.includes('$4'))?.id")
-  body=$(KEY=$2 VALUE=$3 TARGET=$4 node -e '
-    const { KEY, VALUE, TARGET } = process.env
-    process.stdout.write(JSON.stringify({ key: KEY, value: VALUE, type: "encrypted", target: [TARGET] }))')
-  if [[ -n $env_id ]]; then
-    vercel_api PATCH "/v9/projects/$1/env/$env_id" "{\"value\":$(VALUE=$3 node -e 'process.stdout.write(JSON.stringify(process.env.VALUE))')}" >/dev/null
-  else
-    vercel_api POST "/v10/projects/$1/env" "$body" >/dev/null
-  fi && printf '  %s✓ set%s Vercel %s (%s)\n' "$GREEN" "$RESET" "$2" "$4" && return
-  SKIPPED+=("Vercel variable $2 ($4)")
-  warn "couldn't set $2 ($4): set it in the project's settings"
+# cf_api PATH calls the Cloudflare API with the wizard's token.
+cf_api() {
+  curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"
 }
 
-# hint KEY says what a variable holds.
-hint() {
-  case $1 in
-    BASE_URL | BETTER_AUTH_URL) note "Public URL of the API, e.g. https://sipdex-backend.vercel.app";;
-    TRUSTED_ORIGINS) note "Public URL of the web app, e.g. https://sipdex-web.vercel.app";;
-    NEXT_PUBLIC_API_URL) note "Public URL of the API (the web app rewrites /api/* to it).";;
-    MOBILE_ORIGIN) note "The mobile app scheme, usually: mobile://";;
-    S3_PUBLIC_URL) note "Public base URL of the images, ending with /";;
-    S3_*) note "S3-compatible storage, see .env.production.example.";;
-  esac
-}
+# env_secrets ENV asks for the API's auth and S3 secrets of a GitHub
+# environment (production, dev or preview) and sets them.
+env_secrets() {
+  local env=$1 key var value prefix
+  prefix=$(printf '%s' "$env" | tr '[:lower:]' '[:upper:]')
+  say "$env:"
 
-# ensure_vercel_envs PROJECT_ID TARGET KEY... adds the variables PROJECT_ID
-# lacks for TARGET. A Preview variable can copy the Production value.
-ensure_vercel_envs() {
-  local id=$1 target=$2 envs key prod_id value
-  shift 2
-  envs=$(vercel_api GET "/v10/projects/$id/env")
-  for key in "$@"; do
-    if [[ -n $(printf '%s' "$envs" | jget "d.envs.some(e => e.key === '$key' && e.target.includes('$target'))") ]]; then
-      printf '  %s✓%s %s (%s)\n' "$GREEN" "$RESET" "$key" "$target"
-      continue
-    fi
-    if [[ $key == BETTER_AUTH_SECRET ]]; then
-      put_vercel_env "$id" "$key" "$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')" "$target"
-      note "Generated: previews never share production's auth secret."
-      continue
-    fi
-    value=""
-    prod_id=$(printf '%s' "$envs" | jget "d.envs.find(e => e.key === '$key' && e.target.includes('production'))?.id")
-    if [[ $target == preview && -n $prod_id ]]; then
-      value=$(vercel_api GET "/v1/projects/$id/env/$prod_id" | jget 'd.value' || true)
-      if [[ -n $value ]] && ! confirm "$key is missing for previews: reuse the Production value?"; then
-        value=""
-      fi
-    fi
-    if [[ -z $value ]]; then
-      warn "$key is missing ($target)."
-      hint "$key"
-      ask VALUE "Value of $key for $target (empty skips):" || VALUE=""
-      value=$VALUE
-    fi
-    if [[ -n $value ]]; then
-      put_vercel_env "$id" "$key" "$value" "$target"
+  var=${prefix}_BETTER_AUTH_SECRET
+  value=$(_existing "$var" || true)
+  if [[ $env == production ]]; then
+    note "Reuse the current production BETTER_AUTH_SECRET (Vercel → sipdex-backend →"
+    note "Settings → Environment Variables) or every user is signed out once."
+    ask_secret "$var" "Production BETTER_AUTH_SECRET (hidden, empty generates one):" || true
+    value=${!var:-}
+  fi
+  [[ -z $value ]] && value=$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')
+  write_env "$var" "$value"
+  set_env_secret "$env" BETTER_AUTH_SECRET "$value"
+
+  if [[ $env != production ]] && confirm "Use production's S3 bucket for $env too (its uploads land there)?"; then
+    for key in "${S3_KEYS[@]}"; do
+      value=$(_existing "PRODUCTION_$key" || true)
+      [[ -n $value ]] && set_env_secret "$env" "$key" "$value"
+    done
+    return
+  fi
+  note "S3-compatible storage of $env (see .env.production.example)."
+  for key in "${S3_KEYS[@]}"; do
+    var=${prefix}_$key
+    if [[ $key == S3_SECRET_ACCESS_KEY ]]; then
+      ask_secret "$var" "$key (hidden):"
     else
-      SKIPPED+=("Vercel variable $key ($target)")
+      ask "$var" "$key:"
     fi
+    write_env "$var" "${!var}"
+    set_env_secret "$env" "$key" "${!var}"
   done
 }
 
-BACKEND_KEYS=(BETTER_AUTH_SECRET MOBILE_ORIGIN S3_URL S3_BUCKET_NAME S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_PUBLIC_URL)
+S3_KEYS=(S3_URL S3_BUCKET_NAME S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_PUBLIC_URL)
 
 run_wizard() {
 
-TOTAL_STAGES=11
+TOTAL_STAGES=10
 
-banner "Sipdex · deploys on Vercel, databases on Neon (production, dev, PR previews)"
+banner "Sipdex · Cloudflare Workers + Neon (production, dev, PR previews)"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
-stage "Vercel: access token"
-say "GitHub Actions deploys sipdex-backend and sipdex-web with this token, and"
-say "this wizard uses it to read and fix the projects' settings."
-open_url "https://vercel.com/account/settings/tokens"
-step "Create a token named 'sipdex-github-actions', scope: the team that owns"
-step "sipdex-web and sipdex-backend, expiration: none (or a date you'll remember)."
-ask_secret VERCEL_TOKEN "Paste the Vercel token (hidden):"
-write_env VERCEL_TOKEN "$VERCEL_TOKEN"
-set_secret VERCEL_TOKEN "$VERCEL_TOKEN"
+stage "Cloudflare: account and workers.dev"
+say "Production, dev and every PR run as two Workers each: the API and the web"
+say "app, on <name>.<your-subdomain>.workers.dev (custom domains optional)."
+open_url "https://dash.cloudflare.com/?to=/:account/workers-and-pages"
+step "Sign up or in. If asked, pick your workers.dev subdomain"
+step "(Workers & Pages → Settings → Subdomain)."
+step "Copy the Account ID: the 32 hex characters right after dash.cloudflare.com/"
+step "in the URL (or Account home → ⋯ next to the account name → Copy account ID)."
+ask CLOUDFLARE_ACCOUNT_ID "Paste the Cloudflare account id:"
+write_env CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
+note "CLOUDFLARE_ACCOUNT_ID is set on GitHub last: it turns the deploys on."
+pause
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
-stage "Vercel: team and projects"
-VERCEL_ORG_ID=$(_existing VERCEL_ORG_ID || true)
-if [[ -z $VERCEL_ORG_ID ]]; then
-  for team in $(VERCEL_ORG_ID='' vercel_api GET /v2/teams | jget 'd.teams.map(t => t.id).join(" ")'); do
-    if VERCEL_ORG_ID=$team vercel_api GET /v9/projects/sipdex-backend >/dev/null 2>&1; then
-      VERCEL_ORG_ID=$team
-      break
-    fi
-  done
+stage "Cloudflare: API token (for GitHub Actions)"
+open_url "https://dash.cloudflare.com/profile/api-tokens"
+step "Create Token → template 'Edit Cloudflare Workers' → Use template."
+step "Account Resources: Include → your account. Zone Resources: All zones."
+step "Continue to summary → Create Token → copy it (shown once)."
+ask_secret CLOUDFLARE_API_TOKEN "Paste the Cloudflare API token (hidden):"
+write_env CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
+subdomain=$(cf_api "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jget 'd.result?.subdomain' || true)
+if [[ -n $subdomain ]]; then
+  printf '  %s✓ token works%s, workers.dev subdomain: %s\n' "$GREEN" "$RESET" "$subdomain"
+else
+  warn "No workers.dev subdomain found with this token and account id."
+  step "Check both, and pick a subdomain under Workers & Pages → Settings."
+  SKIPPED+=("workers.dev subdomain: Workers & Pages → Settings → Subdomain")
 fi
-if [[ -z $VERCEL_ORG_ID ]]; then
-  warn "No team with a 'sipdex-backend' project found with this token."
-  open_url "https://vercel.com/teams"
-  step "Open the team → Settings → General, copy the Team ID (team_…)."
-  ask VERCEL_ORG_ID "Paste the Vercel team id:"
-fi
-write_env VERCEL_ORG_ID "$VERCEL_ORG_ID"
-VERCEL_TEAM_SLUG=$(vercel_api GET "/v2/teams/$VERCEL_ORG_ID" | jget 'd.slug')
-VERCEL_BACKEND_PROJECT_ID=$(vercel_api GET /v9/projects/sipdex-backend | jget 'd.id')
-VERCEL_WEB_PROJECT_ID=$(vercel_api GET /v9/projects/sipdex-web | jget 'd.id')
-note "Team $VERCEL_TEAM_SLUG · backend $VERCEL_BACKEND_PROJECT_ID · web $VERCEL_WEB_PROJECT_ID"
-set_var VERCEL_BACKEND_PROJECT_ID "$VERCEL_BACKEND_PROJECT_ID"
-set_var VERCEL_WEB_PROJECT_ID "$VERCEL_WEB_PROJECT_ID"
-note "VERCEL_ORG_ID is set on GitHub last: it turns the deploys on."
+set_secret CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
 pause
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
-stage "Vercel: project settings"
-for project in sipdex-backend sipdex-web; do
-  info=$(vercel_api GET "/v9/projects/$project")
-  say "$project (Root Directory: $(printf '%s' "$info" | jget 'd.rootDirectory || "(repository root)"'))"
-  if [[ -n $(printf '%s' "$info" | jget 'd.ssoProtection') ]]; then
-    if [[ $project == sipdex-backend ]]; then
-      note "The web app's server-side /api rewrite can't sign in to Vercel."
-    else
-      note "Without this, opening a preview needs a Vercel account on the team."
-    fi
-    if confirm "Turn off Vercel Authentication on $project?"; then
-      vercel_api PATCH "/v9/projects/$project" '{"ssoProtection":null}' >/dev/null &&
-        printf '  %s✓ turned off%s Vercel Authentication\n' "$GREEN" "$RESET"
-    elif [[ $project == sipdex-backend ]]; then
-      SKIPPED+=("Vercel Authentication on sipdex-backend blocks the previews' /api")
-    fi
-  else
-    printf '  %s✓%s no Vercel Authentication\n' "$GREEN" "$RESET"
-  fi
-  branch=$(printf '%s' "$info" | jget 'd.link?.productionBranch')
-  if [[ -n $branch && $branch != main ]]; then
-    warn "Its production branch is '$branch': the deploy job sends main to production."
-    open_url "https://vercel.com/$VERCEL_TEAM_SLUG/$project/settings/environments/production"
-    step "Set Branch Tracking to: main"
-    pause
-  fi
-done
+stage "API secrets: auth and image storage"
+say "Each GitHub environment holds the API's secrets; every deploy uploads"
+say "them to its Workers. Production first, then dev and PR previews."
+env_secrets production
+env_secrets dev
+env_secrets preview
 pause
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
-stage "Vercel: environment variables"
-say "sipdex-backend, Production (DATABASE_URL comes with Neon, later):"
-ensure_vercel_envs "$VERCEL_BACKEND_PROJECT_ID" production \
-  BASE_URL BETTER_AUTH_URL TRUSTED_ORIGINS "${BACKEND_KEYS[@]}"
-say "sipdex-backend, Preview (dev and PR previews; the deploys set the database and URLs):"
-ensure_vercel_envs "$VERCEL_BACKEND_PROJECT_ID" preview "${BACKEND_KEYS[@]}"
-say "sipdex-web, Production:"
-ensure_vercel_envs "$VERCEL_WEB_PROJECT_ID" production NEXT_PUBLIC_API_URL
-pause
-
-# ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Neon: API key"
 say "Production, dev and every PR get a branch of one Neon project. GitHub"
 say "Actions creates and deletes the PR branches with this key."
@@ -449,7 +377,7 @@ ask_secret NEON_API_KEY "Paste the Neon API key (hidden):"
 write_env NEON_API_KEY "$NEON_API_KEY"
 set_secret NEON_API_KEY "$NEON_API_KEY"
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Neon: project"
 NEON_PROJECT_ID=$(_existing NEON_PROJECT_ID || true)
 if [[ -z $NEON_PROJECT_ID ]]; then
@@ -458,18 +386,12 @@ fi
 if [[ -n $NEON_PROJECT_ID ]]; then
   printf '  %s✓ using%s Neon project %s\n' "$GREEN" "$RESET" "$NEON_PROJECT_ID"
 else
-  # Next to the Vercel functions: every query crosses that distance.
-  case $(vercel_api GET /v9/projects/sipdex-backend | jget 'd.serverlessFunctionRegion') in
-    cdg1 | fra1 | arn1) default_region=aws-eu-central-1 ;;
-    lhr1 | dub1) default_region=aws-eu-west-2 ;;
-    sfo1 | pdx1) default_region=aws-us-west-2 ;;
-    sin1 | hkg1) default_region=aws-ap-southeast-1 ;;
-    syd1) default_region=aws-ap-southeast-2 ;;
-    *) default_region=aws-us-east-1 ;;
-  esac
-  _existing NEON_REGION >/dev/null || write_env NEON_REGION "$default_region"
-  note "Regions: aws-us-east-1, aws-us-east-2, aws-us-west-2, aws-eu-central-1,"
-  note "aws-eu-west-2, aws-ap-southeast-1, aws-ap-southeast-2 (closest to Vercel suggested)."
+  # Workers run next to each visitor, so the database should sit where most
+  # of them are.
+  _existing NEON_REGION >/dev/null || write_env NEON_REGION aws-eu-central-1
+  note "Pick the region nearest most of your users: aws-eu-central-1 (Frankfurt),"
+  note "aws-eu-west-2 (London), aws-us-east-1, aws-us-east-2, aws-us-west-2,"
+  note "aws-ap-southeast-1 (Singapore), aws-ap-southeast-2 (Sydney)."
   ask NEON_REGION "Region of the new Neon project 'sipdex':"
   write_env NEON_REGION "$NEON_REGION"
   NEON_PROJECT_ID=$(neon_api POST /projects \
@@ -480,7 +402,7 @@ write_env NEON_PROJECT_ID "$NEON_PROJECT_ID"
 note "NEON_PROJECT_ID is set on GitHub last: it turns the PR previews on."
 pause
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Neon: production database"
 main_id=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches" | jget 'd.branches.find(b => b.default)?.id')
 PRODUCTION_DATABASE_URL=$(neon_url "$main_id")
@@ -493,7 +415,7 @@ say "Now move the data of the current production database (Supabase) into it:"
 say "every table, users included."
 warn "This replaces the rows of the Neon production branch."
 warn "Writes made to the old database after the copy are lost: copy right"
-warn "before switching production over (stage 11), when nobody is using it."
+warn "before switching production over (the last stage), when nobody uses it."
 if confirm "Copy the current production data into Neon now?"; then
   note "Supabase: Project Settings → Database → Connection string (session pooler)."
   ask_secret SOURCE_DATABASE_URL "Connection string of the current production database (hidden):"
@@ -506,7 +428,7 @@ else
 fi
 pause
 
-# ── 8 ─────────────────────────────────────────────────────────────────────
+# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Neon: 'preview' and 'dev' branches"
 say "'preview' is production without user accounts (catalog only): every PR"
 say "branch is a copy of it. 'dev' (develop) starts as a copy of it too."
@@ -528,43 +450,45 @@ DEV_POOLED_URL=$(neon_url "$dev_id" pooled)
 write_env DEV_DATABASE_URL "$DEV_DATABASE_URL"
 pause
 
-# ── 9 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 stage "Connect the deploys to Neon"
-say "Migrations use the direct connections, the Vercel functions the pooler."
+say "Migrations use the direct connections, the Workers the pooler."
 set_env_secret production DATABASE_URL "$PRODUCTION_DATABASE_URL"
+set_env_secret production DATABASE_POOLED_URL "$PRODUCTION_POOLED_URL"
 set_env_secret dev DATABASE_URL "$DEV_DATABASE_URL"
 set_env_secret dev DATABASE_POOLED_URL "$DEV_POOLED_URL"
-if confirm "Point sipdex-backend's Production DATABASE_URL at Neon now?"; then
-  put_vercel_env "$VERCEL_BACKEND_PROJECT_ID" DATABASE_URL "$PRODUCTION_POOLED_URL" production
-  note "Applies from the next production deploy (stage 11)."
-else
-  SKIPPED+=("sipdex-backend Production DATABASE_URL: the Neon pooled URL (neon_url <main> pooled)")
-fi
+note "PR previews get theirs from their own branch, in the workflow."
 pause
 
-# ── 10 ────────────────────────────────────────────────────────────────────
-stage "Production URL"
-say "Smoke test of production: <PRODUCTION_URL>/api/health, through the web app."
-if ! _existing PRODUCTION_URL >/dev/null; then
-  domain=$(vercel_api GET "/v9/projects/$VERCEL_WEB_PROJECT_ID/domains" |
-    jget 'const n = d.domains.map(x => x.name); n.find(x => !x.endsWith(".vercel.app")) || n[0]')
-  [[ -n $domain ]] && write_env PRODUCTION_URL "https://$domain"
-fi
-ask PRODUCTION_URL "Public URL of the web app:"
-write_env PRODUCTION_URL "${PRODUCTION_URL%/}"
-set_var PRODUCTION_URL "$PRODUCTION_URL"
+# ── 9 ─────────────────────────────────────────────────────────────────────
+stage "Production URLs (optional custom domains)"
+say "Production runs on https://sipdex-web.${subdomain:-<subdomain>}.workers.dev and"
+say "https://sipdex-api.${subdomain:-<subdomain>}.workers.dev. To use your own domains"
+say "instead, add them to the Workers after the first deploy (Worker →"
+say "Settings → Domains & Routes → Add → Custom domain), then give them here."
+ask PRODUCTION_URL "Custom domain URL of the web app (empty: workers.dev):" || PRODUCTION_URL=""
+ask PRODUCTION_API_URL "Custom domain URL of the API (empty: workers.dev):" || PRODUCTION_API_URL=""
+for var in PRODUCTION_URL PRODUCTION_API_URL; do
+  if [[ -n ${!var} ]]; then
+    write_env "$var" "${!var%/}"
+    set_var "$var" "${!var%/}"
+  fi
+done
+note "The mobile app talks to the API: point EXPO_PUBLIC_API_URL at it for its"
+note "production builds."
+pause
 
-# ── 11 ────────────────────────────────────────────────────────────────────
+# ── 10 ─────────────────────────────────────────────────────────────────────
 stage "Turn the deploys on"
-say "Pushes to main and develop deploy once CI passes, every PR gets a preview,"
-say "and Vercel stops deploying on its own once the vercel.json files are merged."
-set_var VERCEL_ORG_ID "$VERCEL_ORG_ID"
+say "Pushes to main and develop deploy once CI passes, and every PR gets a"
+say "preview. Production moves off Vercel with the first main deploy."
+set_var CLOUDFLARE_ACCOUNT_ID "$CLOUDFLARE_ACCOUNT_ID"
 set_var NEON_PROJECT_ID "$NEON_PROJECT_ID"
 if confirm "Deploy develop now (gh workflow run ci.yml --ref develop)?"; then
   gh workflow run ci.yml --ref develop ||
     SKIPPED+=("Deploy develop: merge the deploy workflow into develop first")
 fi
-if confirm "Deploy main (production, now on Neon) now?"; then
+if confirm "Deploy main (production, on Cloudflare and Neon) now?"; then
   gh workflow run ci.yml --ref main ||
     SKIPPED+=("Deploy main: merge the deploy workflow into main first")
 fi
@@ -579,7 +503,11 @@ if confirm "Re-run the Preview workflow on every open PR now?"; then
     fi
   done
 fi
-note "Follow them with: gh run list"
+say ""
+say "Once production works on Cloudflare, delete the Vercel projects"
+say "sipdex-web and sipdex-backend (and the Supabase project when you no longer"
+say "need the old data)."
+note "Follow the runs with: gh run list"
 pause
 
 finish

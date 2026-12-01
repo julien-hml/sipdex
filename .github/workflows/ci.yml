@@ -170,13 +170,13 @@ jobs:
           retention-days: 14
 
   # Pushes to main deploy production, pushes to develop deploy dev, once every
-  # check above has passed: migrations, then the API and the web app on
-  # Vercel, then a smoke test. Skipped until Vercel is configured
+  # check above has passed: migrations, then the API and the web app Workers,
+  # then a smoke test. Skipped until Cloudflare is configured
   # (docs/deploy.md). Re-run by hand with `gh workflow run ci.yml --ref main`.
   deploy:
     if: >-
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
-      vars.VERCEL_ORG_ID != '' &&
+      vars.CLOUDFLARE_ACCOUNT_ID != '' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs:
       [
@@ -191,26 +191,19 @@ jobs:
         test-e2e,
       ]
     runs-on: ubuntu-latest
-    # The environment scopes which DATABASE_URL secret is used.
+    # The environment scopes the secrets: database, auth and S3.
     environment:
       name: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
-      url: ${{ steps.deploy.outputs.app_url }}
+      url: ${{ steps.deploy.outputs.web_url }}
     concurrency:
       group: deploy-${{ github.ref_name }}
       cancel-in-progress: false
-    env:
-      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-      VERCEL_BACKEND_PROJECT_ID: ${{ vars.VERCEL_BACKEND_PROJECT_ID }}
-      VERCEL_WEB_PROJECT_ID: ${{ vars.VERCEL_WEB_PROJECT_ID }}
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup
         uses: ./.github/setup
-
-      - name: Install the Vercel CLI
-        run: npm install --global vercel@latest
 
       # Migrations first: the new API may rely on new columns. They only add
       # things, so the previous deployment keeps working until the new one.
@@ -219,31 +212,30 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-      # Production uses each project's Production variables and domains. Dev is
-      # a preview deployment on fixed aliases, pointed at the dev Neon branch
-      # through its pooler.
+      # Production: sipdex-api + sipdex-web (on PRODUCTION_API_URL and
+      # PRODUCTION_URL when they are custom domains). Dev: sipdex-api-dev +
+      # sipdex-web-dev on workers.dev, on the dev Neon branch.
       - name: Deploy
-        id: vercel
-        run: bash .github/scripts/vercel-deploy.sh
-        env:
-          TARGET: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          API_ALIAS: sipdex-api-dev.vercel.app
-          WEB_ALIAS: sipdex-dev.vercel.app
-          DATABASE_URL: ${{ secrets.DATABASE_POOLED_URL || secrets.DATABASE_URL }}
-
-      # Production deployment URLs are behind Vercel Authentication: smoke test
-      # the public domain instead.
-      - name: App URL
         id: deploy
-        run: echo "app_url=$APP_URL" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/cf-deploy.sh
         env:
-          APP_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || steps.vercel.outputs.web_url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_NAME: ${{ github.ref_name == 'main' && 'sipdex-api' || 'sipdex-api-dev' }}
+          WEB_NAME: ${{ github.ref_name == 'main' && 'sipdex-web' || 'sipdex-web-dev' }}
+          API_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_API_URL || '' }}
+          APP_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || '' }}
+          DATABASE_URL: ${{ secrets.DATABASE_POOLED_URL || secrets.DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          S3_URL: ${{ secrets.S3_URL }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
 
-      # Through the web app's /api rewrite: checks both deployments and the
+      # Through the web app's /api rewrite: checks both Workers and the
       # database at once.
       - name: Smoke test
-        if: steps.deploy.outputs.app_url != ''
         run: |
           curl --fail --retry 10 --retry-delay 3 --retry-all-errors \
-            "${{ steps.deploy.outputs.app_url }}/api/health"
+            "${{ steps.deploy.outputs.web_url }}/api/health"

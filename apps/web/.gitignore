@@ -12,3 +12,8 @@ tests/e2e/screenshots/
 
 # typescript
 *.tsbuildinfo
+
+# cloudflare (opennextjs-cloudflare build, wrangler)
+.open-next/
+.wrangler/
+.dev.vars*

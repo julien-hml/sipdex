@@ -1,7 +1,6 @@
 import { serve } from "@hono/node-server"
-import { env, logger } from "@sipdex/api/server"
-import app from "./index"
+import { createApp, env, logger } from "@sipdex/api/server"
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+serve({ fetch: createApp().fetch, port: env.PORT }, (info) => {
   logger.info(`🚀 sipdex-backend listening on http://localhost:${info.port}`)
 })

@@ -11,8 +11,8 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
-    "@sipdex/api": "workspace:*",
     "@hono/node-server": "^2.0.8",
+    "@sipdex/api": "workspace:*",
     "hono": "^4.12.28"
   },
   "devDependencies": {
@@ -21,6 +21,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "tsx": "^4.7.1",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "wrangler": "4.169.1"
   }
 }

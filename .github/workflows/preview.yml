@@ -1,8 +1,7 @@
 name: Preview
 
-# One preview per pull request: a Neon database branch + a Vercel deployment of
-# the API and of the web app, refreshed on every push and deleted when the pull
-# request is closed.
+# One preview per pull request: a Neon database branch + the API and web app
+# Workers, refreshed on every push and deleted when the pull request is closed.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -13,11 +12,9 @@ concurrency:
 
 env:
   DB_BRANCH: preview/pr-${{ github.event.number }}
-  API_ALIAS: sipdex-api-pr-${{ github.event.number }}.vercel.app
-  WEB_ALIAS: sipdex-pr-${{ github.event.number }}.vercel.app
-  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-  VERCEL_BACKEND_PROJECT_ID: ${{ vars.VERCEL_BACKEND_PROJECT_ID }}
-  VERCEL_WEB_PROJECT_ID: ${{ vars.VERCEL_WEB_PROJECT_ID }}
+  API_NAME: sipdex-api-pr-${{ github.event.number }}
+  WEB_NAME: sipdex-web-pr-${{ github.event.number }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
   deploy:
@@ -26,7 +23,7 @@ jobs:
     if: >-
       github.event.action != 'closed' &&
       !github.event.pull_request.head.repo.fork &&
-      vars.NEON_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''
+      vars.NEON_PROJECT_ID != '' && vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     environment: preview
     permissions:
@@ -38,11 +35,8 @@ jobs:
       - name: Setup
         uses: ./.github/setup
 
-      - name: Install the Vercel CLI
-        run: npm install --global vercel@latest
-
-      # Branched from a parent without user data (see docs/deploy.md). Reused
-      # on later pushes, so data created while testing the preview survives.
+      # Copied from `preview`: production's catalog without users. Reused on
+      # later pushes, so data created while testing the preview survives.
       - name: Create the preview database branch
         id: db
         run: node .github/scripts/neon-branch.mjs
@@ -59,15 +53,20 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.db.outputs.db_url }}
 
-      - name: Deploy the preview
+      - name: Deploy the preview Workers
         id: deploy
-        run: bash .github/scripts/vercel-deploy.sh
+        run: bash .github/scripts/cf-deploy.sh
         env:
-          TARGET: preview
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DATABASE_URL: ${{ steps.db.outputs.db_pooled_url }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          S3_URL: ${{ secrets.S3_URL }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
 
-      # Through the web app's /api rewrite: checks both deployments and the
+      # Through the web app's /api rewrite: checks both Workers and the
       # database at once.
       - name: Smoke test
         run: |
@@ -85,7 +84,8 @@ jobs:
             | --- | --- |
             | App | ${{ steps.deploy.outputs.web_url }} |
             | API | ${{ steps.deploy.outputs.api_url }} |
-            | Database | Neon branch `${{ env.DB_BRANCH }}` (copy of `${{ vars.NEON_PREVIEW_PARENT_BRANCH || 'preview' }}`, migrated) |
+            | Workers | `${{ env.WEB_NAME }}`, `${{ env.API_NAME }}` |
+            | Database | Neon branch `${{ env.DB_BRANCH }}` (production's catalog, no users, migrated) |
             | Commit | ${{ github.event.pull_request.head.sha }} |
 
             Refreshed on every push, deleted when the pull request is closed.
@@ -94,27 +94,25 @@ jobs:
     if: >-
       github.event.action == 'closed' &&
       !github.event.pull_request.head.repo.fork &&
-      vars.NEON_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''
+      vars.NEON_PROJECT_ID != '' && vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     environment: preview
     permissions:
       contents: read
       pull-requests: write
     steps:
-      - name: Install the Vercel CLI
-        run: npm install --global vercel@latest
+      - uses: actions/checkout@v4
 
-      # Removes the deployments the aliases point to, which frees the aliases.
-      # Earlier pushes' deployments have no alias left and expire with
-      # Vercel's retention policy.
-      - name: Delete the preview deployments
+      - name: Setup
+        uses: ./.github/setup
+
+      - name: Delete the preview Workers
+        working-directory: apps/backend
         run: |
-          VERCEL_PROJECT_ID=$VERCEL_BACKEND_PROJECT_ID \
-            vercel remove "$API_ALIAS" --yes --token "$VERCEL_TOKEN" || true
-          VERCEL_PROJECT_ID=$VERCEL_WEB_PROJECT_ID \
-            vercel remove "$WEB_ALIAS" --yes --token "$VERCEL_TOKEN" || true
+          pnpm exec wrangler delete --name "$WEB_NAME" --force || true
+          pnpm exec wrangler delete --name "$API_NAME" --force || true
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Delete the preview database branch
         run: |
