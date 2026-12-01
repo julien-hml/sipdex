@@ -38,9 +38,13 @@ const current = () => {
 }
 
 // Stand-ins for the current database: every module keeps importing `db` and
-// `pool` while the instance behind them changes per request on Workers.
+// `pool` while the instance behind them changes per request on Workers. They
+// also pass as the real instance to type checks (drizzle-seed, better-auth
+// test it with instanceof).
 const forward = <T extends object>(resolve: () => T) =>
   new Proxy({} as T, {
+    getPrototypeOf: () => Object.getPrototypeOf(resolve()) as object | null,
+    has: (_, property) => Reflect.has(resolve(), property),
     get(_, property): unknown {
       const target = resolve()
       const value: unknown = Reflect.get(target, property, target)
