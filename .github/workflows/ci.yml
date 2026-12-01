@@ -220,7 +220,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       # Production uses each project's Production variables and domains. Dev is
-      # a preview deployment on fixed aliases, pointed at the dev database.
+      # a preview deployment on fixed aliases, pointed at the dev Neon branch
+      # through its pooler.
       - name: Deploy
         id: vercel
         run: bash .github/scripts/vercel-deploy.sh
@@ -229,7 +230,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           API_ALIAS: sipdex-api-dev.vercel.app
           WEB_ALIAS: sipdex-dev.vercel.app
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_POOLED_URL || secrets.DATABASE_URL }}
 
       # Production deployment URLs are behind Vercel Authentication: smoke test
       # the public domain instead.

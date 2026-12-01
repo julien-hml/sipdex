@@ -43,7 +43,7 @@ committed.
 
 GitHub Actions deploys the API and the web app to Vercel: `main` to
 production, `develop` to dev, and every pull request to its own preview with a
-Neon database branch. See [docs/deploy.md](docs/deploy.md).
+Neon database branch (production and dev are Neon branches too). See [docs/deploy.md](docs/deploy.md).
 
 ## Quality gate
 

@@ -26,6 +26,5 @@ data/
 .claude
 .superpowers
 CLAUDE.md
-# deploy wizards (scripts/setup-*.sh)
+# deploy wizard (scripts/setup-deploy.sh)
 .env.deploy
-.env.preview

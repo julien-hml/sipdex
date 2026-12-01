@@ -20,7 +20,7 @@
     "db:studio": "drizzle-kit studio",
     "db:reset": "tsx scripts/db-reset.ts",
     "seed": "tsx scripts/seed.ts",
-    "db:copy-catalog": "tsx scripts/copy-catalog.ts"
+    "db:copy": "tsx scripts/copy-data.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.699.0",

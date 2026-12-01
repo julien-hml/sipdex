@@ -225,6 +225,48 @@ vercel_api() {
     -H "Content-Type: application/json" "${args[@]}" "$url"
 }
 
+# neon_api METHOD PATH [JSON] calls the Neon API.
+neon_api() {
+  local args=()
+  [[ -n "${3:-}" ]] && args=(--data "$3")
+  curl -sS --fail-with-body -X "$1" -H "Authorization: Bearer $NEON_API_KEY" \
+    -H "Content-Type: application/json" -H "Accept: application/json" \
+    "${args[@]}" "https://console.neon.tech/api/v2$2"
+}
+
+# neon_branch NAME PARENT_ID prints the id of the Neon branch NAME, creating it
+# from PARENT_ID if needed.
+neon_branch() {
+  local id
+  id=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches" | jget "d.branches.find(b => b.name === '$1')?.id")
+  if [[ -z $id ]]; then
+    id=$(neon_api POST "/projects/$NEON_PROJECT_ID/branches" \
+      "{\"branch\":{\"name\":\"$1\",\"parent_id\":\"$2\"},\"endpoints\":[{\"type\":\"read_write\"}]}" |
+      jget 'd.branch.id')
+    printf '  %s✓ created%s branch %s\n' "$GREEN" "$RESET" "$1" >&2
+  else
+    printf '  %s✓ found%s branch %s\n' "$GREEN" "$RESET" "$1" >&2
+  fi
+  printf '%s' "$id"
+}
+
+# neon_url BRANCH_ID [pooled] prints a connection string of the branch: direct
+# (migrations) or through the pooler (Vercel functions).
+neon_url() {
+  local query
+  query=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches/$1/databases" |
+    jget 'const db = d.databases[0]; db && `database_name=${db.name}&role_name=${db.owner_name}`')
+  neon_api GET "/projects/$NEON_PROJECT_ID/connection_uri?branch_id=$1&$query${2:+&pooled=true}" | jget 'd.uri'
+}
+
+# psql_exec URL SQL runs SQL with the API package's pg client.
+psql_exec() {
+  URL=$1 SQL=$2 pnpm --silent --filter @sipdex/api exec node -e '
+    const { Client } = require("pg")
+    const client = new Client({ connectionString: process.env.URL })
+    client.connect().then(() => client.query(process.env.SQL)).finally(() => client.end())'
+}
+
 # set_env_secret ENV NAME VALUE sets a secret of a GitHub environment, creating
 # the environment if needed.
 set_env_secret() {
@@ -241,24 +283,27 @@ set_env_secret() {
   warn "skipped GitHub secret $name ($env): gh not ready; set it later"
 }
 
-# add_vercel_env PROJECT_ID KEY VALUE TARGET creates an encrypted variable.
-add_vercel_env() {
-  local body
+# put_vercel_env PROJECT_ID KEY VALUE TARGET creates the encrypted variable,
+# or updates the one KEY already has for TARGET.
+put_vercel_env() {
+  local body env_id
+  env_id=$(vercel_api GET "/v10/projects/$1/env" |
+    jget "d.envs.find(e => e.key === '$2' && e.target.includes('$4'))?.id")
   body=$(KEY=$2 VALUE=$3 TARGET=$4 node -e '
     const { KEY, VALUE, TARGET } = process.env
     process.stdout.write(JSON.stringify({ key: KEY, value: VALUE, type: "encrypted", target: [TARGET] }))')
-  if vercel_api POST "/v10/projects/$1/env" "$body" >/dev/null; then
-    printf '  %s✓ added%s %s (%s)\n' "$GREEN" "$RESET" "$2" "$4"
+  if [[ -n $env_id ]]; then
+    vercel_api PATCH "/v9/projects/$1/env/$env_id" "{\"value\":$(VALUE=$3 node -e 'process.stdout.write(JSON.stringify(process.env.VALUE))')}" >/dev/null
   else
-    SKIPPED+=("Vercel variable $2 ($4)")
-    warn "couldn't add $2 ($4): add it in the project's settings"
-  fi
+    vercel_api POST "/v10/projects/$1/env" "$body" >/dev/null
+  fi && printf '  %s✓ set%s Vercel %s (%s)\n' "$GREEN" "$RESET" "$2" "$4" && return
+  SKIPPED+=("Vercel variable $2 ($4)")
+  warn "couldn't set $2 ($4): set it in the project's settings"
 }
 
 # hint KEY says what a variable holds.
 hint() {
   case $1 in
-    DATABASE_URL) note "Production database, pooled connection string (Vercel runs functions).";;
     BASE_URL | BETTER_AUTH_URL) note "Public URL of the API, e.g. https://sipdex-backend.vercel.app";;
     TRUSTED_ORIGINS) note "Public URL of the web app, e.g. https://sipdex-web.vercel.app";;
     NEXT_PUBLIC_API_URL) note "Public URL of the API (the web app rewrites /api/* to it).";;
@@ -280,7 +325,7 @@ ensure_vercel_envs() {
       continue
     fi
     if [[ $key == BETTER_AUTH_SECRET ]]; then
-      add_vercel_env "$id" "$key" "$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')" "$target"
+      put_vercel_env "$id" "$key" "$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')" "$target"
       note "Generated: previews never share production's auth secret."
       continue
     fi
@@ -299,7 +344,7 @@ ensure_vercel_envs() {
       value=$VALUE
     fi
     if [[ -n $value ]]; then
-      add_vercel_env "$id" "$key" "$value" "$target"
+      put_vercel_env "$id" "$key" "$value" "$target"
     else
       SKIPPED+=("Vercel variable $key ($target)")
     fi
@@ -310,9 +355,9 @@ BACKEND_KEYS=(BETTER_AUTH_SECRET MOBILE_ORIGIN S3_URL S3_BUCKET_NAME S3_ACCESS_K
 
 run_wizard() {
 
-TOTAL_STAGES=7
+TOTAL_STAGES=11
 
-banner "Sipdex · deploy production and dev from GitHub Actions (Vercel)"
+banner "Sipdex · deploys on Vercel, databases on Neon (production, dev, PR previews)"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
 stage "Vercel: access token"
@@ -384,9 +429,9 @@ pause
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
 stage "Vercel: environment variables"
-say "sipdex-backend, Production:"
+say "sipdex-backend, Production (DATABASE_URL comes with Neon, later):"
 ensure_vercel_envs "$VERCEL_BACKEND_PROJECT_ID" production \
-  DATABASE_URL BASE_URL BETTER_AUTH_URL TRUSTED_ORIGINS "${BACKEND_KEYS[@]}"
+  BASE_URL BETTER_AUTH_URL TRUSTED_ORIGINS "${BACKEND_KEYS[@]}"
 say "sipdex-backend, Preview (dev and PR previews; the deploys set the database and URLs):"
 ensure_vercel_envs "$VERCEL_BACKEND_PROJECT_ID" preview "${BACKEND_KEYS[@]}"
 say "sipdex-web, Production:"
@@ -394,21 +439,110 @@ ensure_vercel_envs "$VERCEL_WEB_PROJECT_ID" production NEXT_PUBLIC_API_URL
 pause
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
-stage "GitHub: databases"
-say "The deploy job migrates the database of its environment first. Dev also"
-say "runs on it, so give dev a pooled connection string."
-for env in production dev; do
-  if gh secret list --env "$env" --json name --jq '.[].name' 2>/dev/null | grep -qx DATABASE_URL &&
-    ! confirm "The $env environment already has DATABASE_URL: replace it?"; then
-    printf '  %s✓ kept%s DATABASE_URL (%s)\n' "$GREEN" "$RESET" "$env"
-    continue
-  fi
-  ask_secret DB_URL "Paste the $env DATABASE_URL (hidden):"
-  set_env_secret "$env" DATABASE_URL "$DB_URL"
-done
-pause
+stage "Neon: API key"
+say "Production, dev and every PR get a branch of one Neon project. GitHub"
+say "Actions creates and deletes the PR branches with this key."
+open_url "https://console.neon.tech/app/settings/api-keys"
+step "Sign up or in, then 'Create new API key' (a personal key), name it"
+step "'sipdex-github-actions', and copy it (Neon shows it once)."
+ask_secret NEON_API_KEY "Paste the Neon API key (hidden):"
+write_env NEON_API_KEY "$NEON_API_KEY"
+set_secret NEON_API_KEY "$NEON_API_KEY"
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
+stage "Neon: project"
+NEON_PROJECT_ID=$(_existing NEON_PROJECT_ID || true)
+if [[ -z $NEON_PROJECT_ID ]]; then
+  NEON_PROJECT_ID=$(neon_api GET /projects | jget 'd.projects.find(p => p.name === "sipdex")?.id' || true)
+fi
+if [[ -n $NEON_PROJECT_ID ]]; then
+  printf '  %s✓ using%s Neon project %s\n' "$GREEN" "$RESET" "$NEON_PROJECT_ID"
+else
+  # Next to the Vercel functions: every query crosses that distance.
+  case $(vercel_api GET /v9/projects/sipdex-backend | jget 'd.serverlessFunctionRegion') in
+    cdg1 | fra1 | arn1) default_region=aws-eu-central-1 ;;
+    lhr1 | dub1) default_region=aws-eu-west-2 ;;
+    sfo1 | pdx1) default_region=aws-us-west-2 ;;
+    sin1 | hkg1) default_region=aws-ap-southeast-1 ;;
+    syd1) default_region=aws-ap-southeast-2 ;;
+    *) default_region=aws-us-east-1 ;;
+  esac
+  _existing NEON_REGION >/dev/null || write_env NEON_REGION "$default_region"
+  note "Regions: aws-us-east-1, aws-us-east-2, aws-us-west-2, aws-eu-central-1,"
+  note "aws-eu-west-2, aws-ap-southeast-1, aws-ap-southeast-2 (closest to Vercel suggested)."
+  ask NEON_REGION "Region of the new Neon project 'sipdex':"
+  write_env NEON_REGION "$NEON_REGION"
+  NEON_PROJECT_ID=$(neon_api POST /projects \
+    "{\"project\":{\"name\":\"sipdex\",\"region_id\":\"$NEON_REGION\"}}" | jget 'd.project.id')
+  printf '  %s✓ created%s Neon project %s\n' "$GREEN" "$RESET" "$NEON_PROJECT_ID"
+fi
+write_env NEON_PROJECT_ID "$NEON_PROJECT_ID"
+note "NEON_PROJECT_ID is set on GitHub last: it turns the PR previews on."
+pause
+
+# ── 7 ─────────────────────────────────────────────────────────────────────
+stage "Neon: production database"
+main_id=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches" | jget 'd.branches.find(b => b.default)?.id')
+PRODUCTION_DATABASE_URL=$(neon_url "$main_id")
+PRODUCTION_POOLED_URL=$(neon_url "$main_id" pooled)
+write_env PRODUCTION_DATABASE_URL "$PRODUCTION_DATABASE_URL"
+say "The project's default branch is production. Creating its tables:"
+DATABASE_URL="$PRODUCTION_DATABASE_URL" pnpm db:migrate
+say ""
+say "Now move the data of the current production database (Supabase) into it:"
+say "every table, users included."
+warn "This replaces the rows of the Neon production branch."
+warn "Writes made to the old database after the copy are lost: copy right"
+warn "before switching production over (stage 11), when nobody is using it."
+if confirm "Copy the current production data into Neon now?"; then
+  note "Supabase: Project Settings → Database → Connection string (session pooler)."
+  ask_secret SOURCE_DATABASE_URL "Connection string of the current production database (hidden):"
+  write_env SOURCE_DATABASE_URL "$SOURCE_DATABASE_URL"
+  SOURCE_DATABASE_URL="$SOURCE_DATABASE_URL" DATABASE_URL="$PRODUCTION_DATABASE_URL" \
+    pnpm --filter @sipdex/api db:copy
+  printf '  %s✓ production data copied%s\n' "$GREEN" "$RESET"
+else
+  SKIPPED+=("Copy production into Neon: SOURCE_DATABASE_URL=<old> DATABASE_URL=<neon> pnpm --filter @sipdex/api db:copy")
+fi
+pause
+
+# ── 8 ─────────────────────────────────────────────────────────────────────
+stage "Neon: 'preview' and 'dev' branches"
+say "'preview' is production without user accounts (catalog only): every PR"
+say "branch is a copy of it. 'dev' (develop) starts as a copy of it too."
+preview_id=$(neon_branch preview "$main_id")
+PREVIEW_DATABASE_URL=$(neon_url "$preview_id")
+write_env PREVIEW_DATABASE_URL "$PREVIEW_DATABASE_URL"
+if confirm "Refresh 'preview' with production's current catalog?"; then
+  neon_api POST "/projects/$NEON_PROJECT_ID/branches/$preview_id/restore" \
+    "{\"source_branch_id\":\"$main_id\"}" >/dev/null 2>&1 ||
+    note "(couldn't restore it from production: keeping its current catalog)"
+fi
+# Always: production users must never reach dev or a PR. Sessions, accounts
+# and tastings go with them (ON DELETE CASCADE).
+psql_exec "$PREVIEW_DATABASE_URL" 'DELETE FROM users; DELETE FROM verifications;'
+printf '  %s✓ preview has the catalog, no users%s\n' "$GREEN" "$RESET"
+dev_id=$(neon_branch dev "$preview_id")
+DEV_DATABASE_URL=$(neon_url "$dev_id")
+DEV_POOLED_URL=$(neon_url "$dev_id" pooled)
+write_env DEV_DATABASE_URL "$DEV_DATABASE_URL"
+pause
+
+# ── 9 ─────────────────────────────────────────────────────────────────────
+stage "Connect the deploys to Neon"
+say "Migrations use the direct connections, the Vercel functions the pooler."
+set_env_secret production DATABASE_URL "$PRODUCTION_DATABASE_URL"
+set_env_secret dev DATABASE_URL "$DEV_DATABASE_URL"
+set_env_secret dev DATABASE_POOLED_URL "$DEV_POOLED_URL"
+if confirm "Point sipdex-backend's Production DATABASE_URL at Neon now?"; then
+  put_vercel_env "$VERCEL_BACKEND_PROJECT_ID" DATABASE_URL "$PRODUCTION_POOLED_URL" production
+  note "Applies from the next production deploy (stage 11)."
+else
+  SKIPPED+=("sipdex-backend Production DATABASE_URL: the Neon pooled URL (neon_url <main> pooled)")
+fi
+pause
+
+# ── 10 ────────────────────────────────────────────────────────────────────
 stage "Production URL"
 say "Smoke test of production: <PRODUCTION_URL>/api/health, through the web app."
 if ! _existing PRODUCTION_URL >/dev/null; then
@@ -420,20 +554,32 @@ ask PRODUCTION_URL "Public URL of the web app:"
 write_env PRODUCTION_URL "${PRODUCTION_URL%/}"
 set_var PRODUCTION_URL "$PRODUCTION_URL"
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 11 ────────────────────────────────────────────────────────────────────
 stage "Turn the deploys on"
-say "Pushes to main and develop deploy once CI passes, and Vercel stops"
-say "deploying on its own once the vercel.json files are merged."
+say "Pushes to main and develop deploy once CI passes, every PR gets a preview,"
+say "and Vercel stops deploying on its own once the vercel.json files are merged."
 set_var VERCEL_ORG_ID "$VERCEL_ORG_ID"
+set_var NEON_PROJECT_ID "$NEON_PROJECT_ID"
 if confirm "Deploy develop now (gh workflow run ci.yml --ref develop)?"; then
   gh workflow run ci.yml --ref develop ||
     SKIPPED+=("Deploy develop: merge the deploy workflow into develop first")
 fi
-if confirm "Deploy main (production) now?"; then
+if confirm "Deploy main (production, now on Neon) now?"; then
   gh workflow run ci.yml --ref main ||
     SKIPPED+=("Deploy main: merge the deploy workflow into main first")
 fi
-note "Follow it with: gh run list --workflow ci.yml"
+if confirm "Re-run the Preview workflow on every open PR now?"; then
+  for branch in $(gh pr list --state open --json headRefName --jq '.[].headRefName'); do
+    run_id=$(gh run list --workflow preview.yml --branch "$branch" --event pull_request \
+      --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    if [[ -n "$run_id" ]] && gh run rerun "$run_id" >/dev/null 2>&1; then
+      printf '  %s✓ re-running%s preview of %s\n' "$GREEN" "$RESET" "$branch"
+    else
+      SKIPPED+=("Preview of $branch: push a commit to that branch to trigger it")
+    fi
+  done
+fi
+note "Follow them with: gh run list"
 pause
 
 finish

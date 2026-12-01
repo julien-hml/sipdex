@@ -1,13 +1,22 @@
-// Copies the catalog (countries, brands, drinks and their countries) from
-// SOURCE_DATABASE_URL into DATABASE_URL, which must already be migrated.
-// Users, sessions and tastings are left out: used to fill the Neon `preview`
-// branch PR previews are copied from (scripts/setup-previews.sh).
+// Copies every table of SOURCE_DATABASE_URL into DATABASE_URL, which must
+// already be migrated: moves production onto Neon (scripts/setup-deploy.sh).
+// The target's rows are replaced, in one transaction.
 import "dotenv/config"
 import { Client } from "pg"
 import { logger } from "../src/lib/logger/logger"
 
 // Parents before children, for the foreign keys.
-const TABLES = ["countries", "brands", "drinks", "drink_countries"]
+const TABLES = [
+  "users",
+  "sessions",
+  "accounts",
+  "verifications",
+  "countries",
+  "brands",
+  "drinks",
+  "drink_countries",
+  "tastings",
+]
 
 const { SOURCE_DATABASE_URL, DATABASE_URL } = process.env
 

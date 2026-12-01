@@ -43,7 +43,7 @@ const parent = branches.find((branch) => branch.name === PARENT)
 
 if (!parent) {
   fail(
-    `No Neon branch named "${PARENT}" to copy previews from (see docs/deploy.md, PR previews).`,
+    `No Neon branch named "${PARENT}" to copy previews from (see docs/deploy.md).`,
   )
 }
 
