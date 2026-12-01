@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm"
 import { pinoLogger } from "hono-pino"
 import { cors } from "hono/cors"
 import { auth } from "./auth"
@@ -34,6 +35,14 @@ export const createApp = () => {
   )
 
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
+
+  // Deploy smoke test (.github/workflows): the API is up and reaches its
+  // database.
+  app.get("/health", async ({ var: { db, send: cSend } }) => {
+    await db.execute(sql`select 1`)
+
+    return cSend({ status: "ok" })
+  })
 
   const routes = app
     .route("/drinks", drinksRoutes)

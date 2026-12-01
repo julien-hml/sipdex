@@ -5,6 +5,13 @@ on:
   push:
     branches: ["main", "develop"]
   merge_group:
+  # Redeploys without a new commit (deploy below).
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Never cancel a run on main or develop: it may be migrating or deploying.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 
 jobs:
   format:
@@ -161,3 +168,81 @@ jobs:
           name: web-screenshots
           path: apps/web/tests/e2e/screenshots/
           retention-days: 14
+
+  # Pushes to main deploy production, pushes to develop deploy dev, once every
+  # check above has passed: migrations, then the API and the web app on
+  # Vercel, then a smoke test. Skipped until Vercel is configured
+  # (docs/deploy.md). Re-run by hand with `gh workflow run ci.yml --ref main`.
+  deploy:
+    if: >-
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      vars.VERCEL_ORG_ID != '' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs:
+      [
+        format,
+        typecheck,
+        lint,
+        knip,
+        test-unit,
+        test-api,
+        test-integration,
+        test-web,
+        test-e2e,
+      ]
+    runs-on: ubuntu-latest
+    # The environment scopes which DATABASE_URL secret is used.
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+      url: ${{ steps.deploy.outputs.app_url }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_BACKEND_PROJECT_ID: ${{ vars.VERCEL_BACKEND_PROJECT_ID }}
+      VERCEL_WEB_PROJECT_ID: ${{ vars.VERCEL_WEB_PROJECT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/setup
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      # Migrations first: the new API may rely on new columns. They only add
+      # things, so the previous deployment keeps working until the new one.
+      - name: Migrate database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Production uses each project's Production variables and domains. Dev is
+      # a preview deployment on fixed aliases, pointed at the dev database.
+      - name: Deploy
+        id: vercel
+        run: bash .github/scripts/vercel-deploy.sh
+        env:
+          TARGET: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          API_ALIAS: sipdex-api-dev.vercel.app
+          WEB_ALIAS: sipdex-dev.vercel.app
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Production deployment URLs are behind Vercel Authentication: smoke test
+      # the public domain instead.
+      - name: App URL
+        id: deploy
+        run: echo "app_url=$APP_URL" >> "$GITHUB_OUTPUT"
+        env:
+          APP_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || steps.vercel.outputs.web_url }}
+
+      # Through the web app's /api rewrite: checks both deployments and the
+      # database at once.
+      - name: Smoke test
+        if: steps.deploy.outputs.app_url != ''
+        run: |
+          curl --fail --retry 10 --retry-delay 3 --retry-all-errors \
+            "${{ steps.deploy.outputs.app_url }}/api/health"

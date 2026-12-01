@@ -1,0 +1,139 @@
+name: Preview
+
+# One preview per pull request: a Neon database branch + a Vercel deployment of
+# the API and of the web app, refreshed on every push and deleted when the pull
+# request is closed.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+concurrency:
+  group: preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+env:
+  DB_BRANCH: preview/pr-${{ github.event.number }}
+  API_ALIAS: sipdex-api-pr-${{ github.event.number }}.vercel.app
+  WEB_ALIAS: sipdex-pr-${{ github.event.number }}.vercel.app
+  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+  VERCEL_BACKEND_PROJECT_ID: ${{ vars.VERCEL_BACKEND_PROJECT_ID }}
+  VERCEL_WEB_PROJECT_ID: ${{ vars.VERCEL_WEB_PROJECT_ID }}
+
+jobs:
+  deploy:
+    # Skipped for forks (no secrets) and until the preview environment is
+    # configured (docs/deploy.md).
+    if: >-
+      github.event.action != 'closed' &&
+      !github.event.pull_request.head.repo.fork &&
+      vars.NEON_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''
+    runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/setup
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      # Branched from a parent without user data (see docs/deploy.md). Reused
+      # on later pushes, so data created while testing the preview survives.
+      - name: Create the preview database branch
+        id: db
+        run: node .github/scripts/neon-branch.mjs
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          PARENT: ${{ vars.NEON_PREVIEW_PARENT_BRANCH || 'preview' }}
+          BRANCH: ${{ env.DB_BRANCH }}
+
+      # The branch is a copy of its parent: apply this pull request's
+      # migrations on top.
+      - name: Migrate the preview database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ steps.db.outputs.db_url }}
+
+      - name: Deploy the preview
+        id: deploy
+        run: bash .github/scripts/vercel-deploy.sh
+        env:
+          TARGET: preview
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DATABASE_URL: ${{ steps.db.outputs.db_pooled_url }}
+
+      # Through the web app's /api rewrite: checks both deployments and the
+      # database at once.
+      - name: Smoke test
+        run: |
+          curl --fail --retry 10 --retry-delay 3 --retry-all-errors \
+            "${{ steps.deploy.outputs.web_url }}/api/health"
+
+      - name: Comment the preview URL
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: preview
+          message: |
+            ### 🥤 Preview
+
+            | | |
+            | --- | --- |
+            | App | ${{ steps.deploy.outputs.web_url }} |
+            | API | ${{ steps.deploy.outputs.api_url }} |
+            | Database | Neon branch `${{ env.DB_BRANCH }}` (copy of `${{ vars.NEON_PREVIEW_PARENT_BRANCH || 'preview' }}`, migrated) |
+            | Commit | ${{ github.event.pull_request.head.sha }} |
+
+            Refreshed on every push, deleted when the pull request is closed.
+
+  cleanup:
+    if: >-
+      github.event.action == 'closed' &&
+      !github.event.pull_request.head.repo.fork &&
+      vars.NEON_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''
+    runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      # Removes the deployments the aliases point to, which frees the aliases.
+      # Earlier pushes' deployments have no alias left and expire with
+      # Vercel's retention policy.
+      - name: Delete the preview deployments
+        run: |
+          VERCEL_PROJECT_ID=$VERCEL_BACKEND_PROJECT_ID \
+            vercel remove "$API_ALIAS" --yes --token "$VERCEL_TOKEN" || true
+          VERCEL_PROJECT_ID=$VERCEL_WEB_PROJECT_ID \
+            vercel remove "$WEB_ALIAS" --yes --token "$VERCEL_TOKEN" || true
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Delete the preview database branch
+        run: |
+          api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches"
+          id=$(curl -sSf -H "Authorization: Bearer $NEON_API_KEY" "$api" |
+            jq -r --arg name "$DB_BRANCH" '.branches[] | select(.name == $name) | .id')
+          if [ -n "$id" ]; then
+            curl -sSf -X DELETE -H "Authorization: Bearer $NEON_API_KEY" "$api/$id" > /dev/null
+            echo "Deleted Neon branch $DB_BRANCH ($id)"
+          fi
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+
+      - name: Update the preview comment
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: preview
+          message: |
+            ### 🥤 Preview
+
+            Deleted (pull request closed).

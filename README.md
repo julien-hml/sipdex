@@ -39,6 +39,12 @@ pnpm --filter @sipdex/backend start
 The real `.env` file is git-ignored; only the `.env.example` template is
 committed.
 
+## Deployment
+
+GitHub Actions deploys the API and the web app to Vercel: `main` to
+production, `develop` to dev, and every pull request to its own preview with a
+Neon database branch. See [docs/deploy.md](docs/deploy.md).
+
 ## Quality gate
 
 A [Husky](https://typicode.github.io/husky/) pre-commit hook
