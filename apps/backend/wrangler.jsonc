@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The API. Production is `sipdex-api`; dev and PR previews deploy the same
+  // Worker under other names (.github/scripts/cf-deploy.sh).
+  "name": "sipdex-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-23",
+  // nodejs_compat: pg, the S3 client, and process.env filled from the vars
+  // and secrets (src/env.ts reads it when the Worker starts).
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+  },
+  "upload_source_maps": true,
+  // NODE_ENV: production logging (no pino-pretty transport) and auth. The
+  // other variables are secrets, uploaded by the deploy.
+  "vars": {
+    "NODE_ENV": "production",
+    "MOBILE_ORIGIN": "mobile://",
+  },
+}

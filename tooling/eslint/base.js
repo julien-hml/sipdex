@@ -7,7 +7,8 @@ import tseslint from "typescript-eslint"
 
 export default defineConfig(
   {
-    ignores: ["**/*.config.*"],
+    // Cloudflare build output: wrangler bundles, opennextjs-cloudflare build.
+    ignores: ["**/*.config.*", "**/.wrangler/**", "**/.open-next/**"],
   },
   {
     files: ["**/*.js", "**/*.ts", "**/*.tsx"],

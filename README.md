@@ -6,12 +6,12 @@ you've tasted.
 
 ## Packages
 
-| Package                          | Description                                           |
-| -------------------------------- | ----------------------------------------------------- |
-| [`apps/backend`](./apps/backend) | REST API host (Hono + @hono/node-server)              |
-| [`apps/mobile`](./apps/mobile)   | React Native / Expo app                               |
-| [`apps/web`](./apps/web)         | Next.js web app (shadcn/Base UI, TanStack, next-intl) |
-| [`packages/api`](./packages/api) | Shared API (Hono, better-auth, Drizzle, Postgres, S3) |
+| Package                          | Description                                            |
+| -------------------------------- | ------------------------------------------------------ |
+| [`apps/backend`](./apps/backend) | REST API host (Cloudflare Worker; Node server locally) |
+| [`apps/mobile`](./apps/mobile)   | React Native / Expo app                                |
+| [`apps/web`](./apps/web)         | Next.js web app (shadcn/Base UI, TanStack, next-intl)  |
+| [`packages/api`](./packages/api) | Shared API (Hono, better-auth, Drizzle, Postgres, S3)  |
 
 ## Getting started
 
@@ -38,6 +38,12 @@ pnpm --filter @sipdex/backend start
 
 The real `.env` file is git-ignored; only the `.env.example` template is
 committed.
+
+## Deployment
+
+GitHub Actions deploys the API and the web app to Cloudflare Workers: `main` to
+production, `develop` to dev, and every pull request to its own preview with a
+Neon database branch (production and dev are Neon branches too). See [docs/deploy.md](docs/deploy.md).
 
 ## Quality gate
 

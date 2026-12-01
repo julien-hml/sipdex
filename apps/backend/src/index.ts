@@ -1,10 +1,15 @@
-import { createApp } from "@sipdex/api/server"
-import { Hono } from "hono"
+import { createApp, runWithDatabase } from "@sipdex/api/server"
+import type { ExecutionContext } from "hono"
 
-// Vercel serves this default export as a function, and only accepts an
-// entrypoint that imports `hono` itself. `mount` hands every request to the
-// API app as-is, so its own notFound/onError handlers still apply. Locally,
-// src/dev.ts wraps it in a Node server.
-const app = new Hono().mount("/", createApp().fetch)
+const app = createApp()
 
-export default app
+// Cloudflare Worker (wrangler.jsonc): each request gets its own database
+// connection, closed after the response. Locally, src/dev.ts serves the same
+// app from a Node server with one shared pool.
+export default {
+  fetch: (request: Request, env: unknown, ctx: ExecutionContext) =>
+    runWithDatabase(
+      () => Promise.resolve(app.fetch(request, env, ctx)),
+      (promise) => ctx.waitUntil(promise),
+    ),
+}

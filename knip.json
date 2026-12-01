@@ -16,7 +16,7 @@
       "ignoreDependencies": ["react-native-css-interop", "expo-updates"]
     },
     "apps/web": {
-      "entry": ["src/components/ui/**"],
+      "entry": ["src/components/ui/**", "open-next.config.ts"],
       "ignoreDependencies": ["postcss"]
     }
   }
