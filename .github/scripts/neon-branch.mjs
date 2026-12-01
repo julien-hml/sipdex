@@ -75,7 +75,7 @@ const { uri } = await neon(`/connection_uri?${query}`)
 query.set("pooled", "true")
 const { uri: pooledUri } = await neon(`/connection_uri?${query}`)
 
-// Migrations use the direct connection, the Vercel functions the pooler
+// Migrations use the direct connection, the Workers the pooler
 // (each invocation opens its own connections).
 console.log(`::add-mask::${uri}`)
 console.log(`::add-mask::${pooledUri}`)
