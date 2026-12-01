@@ -40,24 +40,40 @@ Run `bash scripts/setup-deploy.sh` (Git Bash on Windows) from the repo root,
 with `gh` signed in. With a Cloudflare API token and a Neon API key it:
 
 1. checks the Cloudflare account and its workers.dev subdomain;
-2. sets the auth and S3 secrets of the `production`, `dev` and `preview`
-   GitHub environments;
-3. creates the Neon project, migrates production and copies the current
+2. sets the auth secrets of the `production`, `dev` and `preview` GitHub
+   environments;
+3. creates the R2 bucket `sipdex-images` and its public URL, sets the S3
+   secrets, and copies the current images into it;
+4. creates the Neon project, migrates production and copies the current
    production database (Supabase) into it;
-4. creates the `preview` and `dev` branches and removes the users from
+5. creates the `preview` and `dev` branches and removes the users from
    `preview`;
-5. sets the database secrets, optional custom domains, and turns the deploys
+6. sets the database secrets, optional custom domains, and turns the deploys
    on: it can deploy `develop`, `main` and the open PRs.
 
 Values are kept in `.env.deploy` (git-ignored): a re-run presses Enter
 through what's done. Run it again whenever you want to refresh `preview` with
 production's catalog.
 
+## Images on R2
+
+The API keeps using the S3 API (`@aws-sdk/client-s3`), pointed at R2:
+`S3_URL` is `https://<account id>.r2.cloudflarestorage.com` and the access
+keys come from an R2 API token. Production, dev and previews share the
+`sipdex-images` bucket, because their databases copy production's catalog,
+which points at its images; uploads made on dev or a preview land there too.
+The database stores image keys and the API builds the URLs from
+`S3_PUBLIC_URL`, so moving storage only means copying the objects
+(`pnpm --filter @sipdex/api images:copy`: `SOURCE_S3_*` to `S3_*`, same keys,
+skips those already copied) and changing `S3_PUBLIC_URL`. Locally, RustFS
+stays the storage (`pnpm docker:up`).
+
 ## Moving production off Vercel and Supabase
 
 The copy (`pnpm --filter @sipdex/api db:copy`, every table, in one
 transaction) is a snapshot: writes to the old database after it are lost. Run
-the wizard's copy right before deploying `main`, when nobody is using the app.
+the wizard's copy right before deploying `main`, when nobody is using the app;
+the wizard offers to copy the images uploaded since its first image copy too.
 Until that deploy, production keeps running on Vercel and Supabase. Reuse the
 production `BETTER_AUTH_SECRET` so sessions survive the move, and point the
 mobile app's `EXPO_PUBLIC_API_URL` at the new API. Delete the Vercel projects
@@ -71,6 +87,11 @@ Enable the workers.dev subdomain (Workers & Pages → Settings) and create an
 API token from the "Edit Cloudflare Workers" template. For custom domains,
 deploy once, then add them to `sipdex-web` and `sipdex-api` (Settings →
 Domains & Routes) and set `PRODUCTION_URL` / `PRODUCTION_API_URL`.
+
+For images, create the R2 bucket `sipdex-images`, give it a public URL
+(Settings → Custom Domains, or Public Development URL for a rate-limited
+r2.dev one) and an R2 API token with Object Read & Write on it (R2 → Manage
+API tokens).
 
 ### Neon
 
@@ -94,9 +115,10 @@ expiration date: Neon cannot copy branches from one.
 | repository | variable | `PRODUCTION_API_URL`         | optional custom domain of `sipdex-api` (`https://…`) |
 
 Each of the `production`, `dev` and `preview` environments holds the API's
-secrets: `BETTER_AUTH_SECRET` (≥ 32 characters, its own per environment),
-`S3_URL`, `S3_BUCKET_NAME`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and
-`S3_PUBLIC_URL` (see `.env.production.example`). `production` and `dev` also
+secrets: `BETTER_AUTH_SECRET` (≥ 32 characters, its own per environment), and
+the same R2 values in `S3_URL`, `S3_BUCKET_NAME`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY` and `S3_PUBLIC_URL` (with its trailing `/`, see
+`.env.production.example`). `production` and `dev` also
 hold `DATABASE_URL` (their Neon branch, direct: migrations) and
 `DATABASE_POOLED_URL` (the same branch, pooled: the Workers).
 

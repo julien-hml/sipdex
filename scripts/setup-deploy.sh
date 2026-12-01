@@ -272,19 +272,19 @@ set_env_secret() {
   warn "skipped GitHub secret $name ($env): gh not ready; set it later"
 }
 
-# cf_api PATH calls the Cloudflare API with the wizard's token.
+# cf_api METHOD PATH [JSON] calls the Cloudflare API with the wizard's token.
 cf_api() {
-  curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"
+  local args=()
+  [[ -n "${3:-}" ]] && args=(--data "$3")
+  curl -sS -X "$1" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    -H "Content-Type: application/json" "${args[@]}" "https://api.cloudflare.com/client/v4$2"
 }
 
-# env_secrets ENV asks for the API's auth and S3 secrets of a GitHub
-# environment (production, dev or preview) and sets them.
-env_secrets() {
-  local env=$1 key var value prefix
-  prefix=$(printf '%s' "$env" | tr '[:lower:]' '[:upper:]')
-  say "$env:"
-
-  var=${prefix}_BETTER_AUTH_SECRET
+# auth_secret ENV sets the BETTER_AUTH_SECRET of a GitHub environment
+# (production, dev or preview): each its own, production's kept on request.
+auth_secret() {
+  local env=$1 var value
+  var=$(printf '%s' "$env" | tr '[:lower:]' '[:upper:]')_BETTER_AUTH_SECRET
   value=$(_existing "$var" || true)
   if [[ $env == production ]]; then
     note "Reuse the current production BETTER_AUTH_SECRET (Vercel → sipdex-backend →"
@@ -295,32 +295,13 @@ env_secrets() {
   [[ -z $value ]] && value=$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')
   write_env "$var" "$value"
   set_env_secret "$env" BETTER_AUTH_SECRET "$value"
-
-  if [[ $env != production ]] && confirm "Use production's S3 bucket for $env too (its uploads land there)?"; then
-    for key in "${S3_KEYS[@]}"; do
-      value=$(_existing "PRODUCTION_$key" || true)
-      [[ -n $value ]] && set_env_secret "$env" "$key" "$value"
-    done
-    return
-  fi
-  note "S3-compatible storage of $env (see .env.production.example)."
-  for key in "${S3_KEYS[@]}"; do
-    var=${prefix}_$key
-    if [[ $key == S3_SECRET_ACCESS_KEY ]]; then
-      ask_secret "$var" "$key (hidden):"
-    else
-      ask "$var" "$key:"
-    fi
-    write_env "$var" "${!var}"
-    set_env_secret "$env" "$key" "${!var}"
-  done
 }
 
-S3_KEYS=(S3_URL S3_BUCKET_NAME S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_PUBLIC_URL)
+R2_BUCKET=sipdex-images
 
 run_wizard() {
 
-TOTAL_STAGES=10
+TOTAL_STAGES=11
 
 banner "Sipdex · Cloudflare Workers + Neon (production, dev, PR previews)"
 
@@ -346,7 +327,7 @@ step "Account Resources: Include → your account. Zone Resources: All zones."
 step "Continue to summary → Create Token → copy it (shown once)."
 ask_secret CLOUDFLARE_API_TOKEN "Paste the Cloudflare API token (hidden):"
 write_env CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
-subdomain=$(cf_api "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jget 'd.result?.subdomain' || true)
+subdomain=$(cf_api GET "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jget 'd.result?.subdomain' || true)
 if [[ -n $subdomain ]]; then
   printf '  %s✓ token works%s, workers.dev subdomain: %s\n' "$GREEN" "$RESET" "$subdomain"
 else
@@ -358,15 +339,86 @@ set_secret CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
 pause
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
-stage "API secrets: auth and image storage"
+stage "Auth secrets"
 say "Each GitHub environment holds the API's secrets; every deploy uploads"
-say "them to its Workers. Production first, then dev and PR previews."
-env_secrets production
-env_secrets dev
-env_secrets preview
+say "them to its Workers."
+auth_secret production
+auth_secret dev
+auth_secret preview
 pause
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
+stage "Cloudflare R2: image storage"
+say "Images go to one R2 bucket, '$R2_BUCKET', shared by production, dev and PR"
+say "previews: their databases copy production's catalog, which points at its"
+say "images. The API talks to R2 through its S3 API."
+if [[ $(cf_api GET "/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/$R2_BUCKET" | jget 'd.success') == true ]]; then
+  printf '  %s✓ found%s bucket %s\n' "$GREEN" "$RESET" "$R2_BUCKET"
+elif [[ $(cf_api POST "/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" "{\"name\":\"$R2_BUCKET\"}" | jget 'd.success') == true ]]; then
+  printf '  %s✓ created%s bucket %s\n' "$GREEN" "$RESET" "$R2_BUCKET"
+else
+  warn "Couldn't create the bucket with this token: create '$R2_BUCKET' in the dashboard."
+  open_url "https://dash.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/r2/new"
+  pause
+fi
+say ""
+say "Public URL of the images. A custom domain is best for production (cached,"
+say "no rate limit); the r2.dev URL works right away but is rate-limited."
+if ! _existing R2_PUBLIC_URL >/dev/null && ! confirm "Use a custom domain (a domain already on Cloudflare)?"; then
+  domain=$(cf_api PUT "/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/$R2_BUCKET/domains/managed" \
+    '{"enabled":true}' | jget 'd.result?.domain' || true)
+  [[ -n $domain ]] && write_env R2_PUBLIC_URL "https://$domain"
+fi
+if ! _existing R2_PUBLIC_URL >/dev/null; then
+  open_url "https://dash.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/r2/default/buckets/$R2_BUCKET/settings"
+  step "Custom Domains → Add → e.g. images.your-domain.com, or Public Development"
+  step "URL → Enable for an r2.dev URL."
+fi
+ask R2_PUBLIC_URL "Public URL of the bucket (https://…):"
+write_env R2_PUBLIC_URL "${R2_PUBLIC_URL%/}"
+say ""
+say "S3 credentials for the API: the deploy token can't create them."
+open_url "https://dash.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/r2/api-tokens"
+step "Create Account API Token → name 'sipdex-api' → Permissions: Object Read & Write"
+step "→ Specify bucket: $R2_BUCKET → Create. Copy the Access Key ID and the Secret"
+step "Access Key (shown once)."
+ask R2_ACCESS_KEY_ID "Paste the Access Key ID:"
+write_env R2_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID"
+ask_secret R2_SECRET_ACCESS_KEY "Paste the Secret Access Key (hidden):"
+write_env R2_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY"
+for env in production dev preview; do
+  set_env_secret "$env" S3_URL "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+  set_env_secret "$env" S3_BUCKET_NAME "$R2_BUCKET"
+  set_env_secret "$env" S3_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID"
+  set_env_secret "$env" S3_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY"
+  set_env_secret "$env" S3_PUBLIC_URL "$R2_PUBLIC_URL/"
+done
+say ""
+say "Copy the existing images into R2, under the same keys (the database"
+say "stores keys). Already-copied images are skipped: run it again right before"
+say "switching production (the last stage) to pick up new uploads."
+if confirm "Copy the images of the current storage now?"; then
+  note "Its S3_* values: Vercel → sipdex-backend → Settings → Environment Variables."
+  ask SOURCE_S3_URL "Current S3_URL:"
+  write_env SOURCE_S3_URL "$SOURCE_S3_URL"
+  ask SOURCE_S3_BUCKET_NAME "Current S3_BUCKET_NAME:"
+  write_env SOURCE_S3_BUCKET_NAME "$SOURCE_S3_BUCKET_NAME"
+  ask SOURCE_S3_ACCESS_KEY_ID "Current S3_ACCESS_KEY_ID:"
+  write_env SOURCE_S3_ACCESS_KEY_ID "$SOURCE_S3_ACCESS_KEY_ID"
+  ask_secret SOURCE_S3_SECRET_ACCESS_KEY "Current S3_SECRET_ACCESS_KEY (hidden):"
+  write_env SOURCE_S3_SECRET_ACCESS_KEY "$SOURCE_S3_SECRET_ACCESS_KEY"
+  SOURCE_S3_URL="$SOURCE_S3_URL" SOURCE_S3_BUCKET_NAME="$SOURCE_S3_BUCKET_NAME" \
+    SOURCE_S3_ACCESS_KEY_ID="$SOURCE_S3_ACCESS_KEY_ID" \
+    SOURCE_S3_SECRET_ACCESS_KEY="$SOURCE_S3_SECRET_ACCESS_KEY" \
+    S3_URL="https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com" S3_BUCKET_NAME="$R2_BUCKET" \
+    S3_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" S3_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+    pnpm --filter @sipdex/api images:copy
+else
+  SKIPPED+=("Copy the images into R2: SOURCE_S3_* + S3_* (R2) pnpm --filter @sipdex/api images:copy")
+fi
+pause
+
+# ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Neon: API key"
 say "Production, dev and every PR get a branch of one Neon project. GitHub"
 say "Actions creates and deletes the PR branches with this key."
@@ -377,7 +429,7 @@ ask_secret NEON_API_KEY "Paste the Neon API key (hidden):"
 write_env NEON_API_KEY "$NEON_API_KEY"
 set_secret NEON_API_KEY "$NEON_API_KEY"
 
-# ── 5 ─────────────────────────────────────────────────────────────────────
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Neon: project"
 NEON_PROJECT_ID=$(_existing NEON_PROJECT_ID || true)
 if [[ -z $NEON_PROJECT_ID ]]; then
@@ -402,7 +454,7 @@ write_env NEON_PROJECT_ID "$NEON_PROJECT_ID"
 note "NEON_PROJECT_ID is set on GitHub last: it turns the PR previews on."
 pause
 
-# ── 6 ─────────────────────────────────────────────────────────────────────
+# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Neon: production database"
 main_id=$(neon_api GET "/projects/$NEON_PROJECT_ID/branches" | jget 'd.branches.find(b => b.default)?.id')
 PRODUCTION_DATABASE_URL=$(neon_url "$main_id")
@@ -428,7 +480,7 @@ else
 fi
 pause
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 stage "Neon: 'preview' and 'dev' branches"
 say "'preview' is production without user accounts (catalog only): every PR"
 say "branch is a copy of it. 'dev' (develop) starts as a copy of it too."
@@ -450,7 +502,7 @@ DEV_POOLED_URL=$(neon_url "$dev_id" pooled)
 write_env DEV_DATABASE_URL "$DEV_DATABASE_URL"
 pause
 
-# ── 8 ─────────────────────────────────────────────────────────────────────
+# ── 9 ─────────────────────────────────────────────────────────────────────
 stage "Connect the deploys to Neon"
 say "Migrations use the direct connections, the Workers the pooler."
 set_env_secret production DATABASE_URL "$PRODUCTION_DATABASE_URL"
@@ -460,7 +512,7 @@ set_env_secret dev DATABASE_POOLED_URL "$DEV_POOLED_URL"
 note "PR previews get theirs from their own branch, in the workflow."
 pause
 
-# ── 9 ─────────────────────────────────────────────────────────────────────
+# ── 10 ─────────────────────────────────────────────────────────────────────
 stage "Production URLs (optional custom domains)"
 say "Production runs on https://sipdex-web.${subdomain:-<subdomain>}.workers.dev and"
 say "https://sipdex-api.${subdomain:-<subdomain>}.workers.dev. To use your own domains"
@@ -478,7 +530,7 @@ note "The mobile app talks to the API: point EXPO_PUBLIC_API_URL at it for its"
 note "production builds."
 pause
 
-# ── 10 ─────────────────────────────────────────────────────────────────────
+# ── 11 ─────────────────────────────────────────────────────────────────────
 stage "Turn the deploys on"
 say "Pushes to main and develop deploy once CI passes, and every PR gets a"
 say "preview. Production moves off Vercel with the first main deploy."
@@ -488,7 +540,15 @@ if confirm "Deploy develop now (gh workflow run ci.yml --ref develop)?"; then
   gh workflow run ci.yml --ref develop ||
     SKIPPED+=("Deploy develop: merge the deploy workflow into develop first")
 fi
-if confirm "Deploy main (production, on Cloudflare and Neon) now?"; then
+if confirm "Deploy main (production, on Cloudflare, Neon and R2) now?"; then
+  if _existing SOURCE_S3_URL >/dev/null && confirm "Copy the images uploaded since the first copy first?"; then
+    SOURCE_S3_URL=$(_existing SOURCE_S3_URL) SOURCE_S3_BUCKET_NAME=$(_existing SOURCE_S3_BUCKET_NAME) \
+      SOURCE_S3_ACCESS_KEY_ID=$(_existing SOURCE_S3_ACCESS_KEY_ID) \
+      SOURCE_S3_SECRET_ACCESS_KEY=$(_existing SOURCE_S3_SECRET_ACCESS_KEY) \
+      S3_URL="https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com" S3_BUCKET_NAME="$R2_BUCKET" \
+      S3_ACCESS_KEY_ID=$(_existing R2_ACCESS_KEY_ID) S3_SECRET_ACCESS_KEY=$(_existing R2_SECRET_ACCESS_KEY) \
+      pnpm --filter @sipdex/api images:copy
+  fi
   gh workflow run ci.yml --ref main ||
     SKIPPED+=("Deploy main: merge the deploy workflow into main first")
 fi
@@ -505,8 +565,8 @@ if confirm "Re-run the Preview workflow on every open PR now?"; then
 fi
 say ""
 say "Once production works on Cloudflare, delete the Vercel projects"
-say "sipdex-web and sipdex-backend (and the Supabase project when you no longer"
-say "need the old data)."
+say "sipdex-web and sipdex-backend, then the Supabase project and the old image"
+say "storage when you no longer need the old data."
 note "Follow the runs with: gh run list"
 pause
 
