@@ -3,15 +3,15 @@ name: CI
 on:
   pull_request:
   push:
-    branches: ["main", "develop"]
+    branches: ["main"]
   merge_group:
   # Redeploys without a new commit (deploy below).
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Never cancel a run on main or develop: it may be migrating or deploying.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+  # Never cancel a run on main: it may be migrating or deploying.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   format:
@@ -169,13 +169,12 @@ jobs:
           path: apps/web/tests/e2e/screenshots/
           retention-days: 14
 
-  # Pushes to main deploy production, pushes to develop deploy dev, once every
-  # check above has passed: migrations, then the API and the web app Workers,
+  # Pushes to main deploy production once every check above has passed: migrations, then the API and the web app Workers,
   # then a smoke test. Skipped until Cloudflare is configured
   # (docs/deploy.md). Re-run by hand with `gh workflow run ci.yml --ref main`.
   deploy:
     if: >-
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      github.ref == 'refs/heads/main' &&
       vars.CLOUDFLARE_ACCOUNT_ID != '' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs:
@@ -193,10 +192,10 @@ jobs:
     runs-on: ubuntu-latest
     # The environment scopes the secrets: database, auth and S3.
     environment:
-      name: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+      name: production
       url: ${{ steps.deploy.outputs.web_url }}
     concurrency:
-      group: deploy-${{ github.ref_name }}
+      group: deploy-production
       cancel-in-progress: false
 
     steps:
@@ -212,19 +211,18 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-      # Production: sipdex-api + sipdex-web (on PRODUCTION_API_URL and
-      # PRODUCTION_URL when they are custom domains). Dev: sipdex-api-dev +
-      # sipdex-web-dev on workers.dev, on the dev Neon branch.
+      # sipdex (web) + sipdex-api, on PRODUCTION_URL and PRODUCTION_API_URL
+      # when they are custom domains, on workers.dev otherwise.
       - name: Deploy
         id: deploy
         run: bash .github/scripts/cf-deploy.sh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          API_NAME: ${{ github.ref_name == 'main' && 'sipdex-api' || 'sipdex-api-dev' }}
-          WEB_NAME: ${{ github.ref_name == 'main' && 'sipdex-web' || 'sipdex-web-dev' }}
-          API_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_API_URL || '' }}
-          APP_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || '' }}
+          API_NAME: sipdex-api
+          WEB_NAME: sipdex
+          API_URL: ${{ vars.PRODUCTION_API_URL }}
+          APP_URL: ${{ vars.PRODUCTION_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_POOLED_URL || secrets.DATABASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           S3_URL: ${{ secrets.S3_URL }}

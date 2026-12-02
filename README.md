@@ -42,8 +42,8 @@ committed.
 ## Deployment
 
 GitHub Actions deploys the API and the web app to Cloudflare Workers: `main` to
-production, `develop` to dev, and every pull request to its own preview with a
-Neon database branch (production and dev are Neon branches too). See [docs/deploy.md](docs/deploy.md).
+production and every pull request to its own preview, each on a branch of one
+Neon database. See [docs/deploy.md](docs/deploy.md).
 
 ## Quality gate
 
