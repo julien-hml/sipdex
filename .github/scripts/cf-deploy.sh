@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Deploys the API Worker (apps/backend), then the web app Worker (apps/web,
-# whose build inlines the API URL), from the repository root. Production, dev
-# and PR previews are the same Workers under different names.
+# whose build inlines the API URL), from the repository root. Production and PR
+# previews are the same Workers under different names.
 #
-#   API_NAME, WEB_NAME   Worker names (sipdex-api / sipdex-web in production)
+#   API_NAME, WEB_NAME   Worker names (sipdex-api / sipdex in production)
 #   API_URL, APP_URL     optional public URLs (custom domains); default to
 #                        https://<name>.<account subdomain>.workers.dev
 #   DATABASE_URL         the database the API uses (pooled connection string)

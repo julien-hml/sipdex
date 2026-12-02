@@ -13,7 +13,7 @@ concurrency:
 env:
   DB_BRANCH: preview/pr-${{ github.event.number }}
   API_NAME: sipdex-api-pr-${{ github.event.number }}
-  WEB_NAME: sipdex-web-pr-${{ github.event.number }}
+  WEB_NAME: sipdex-pr-${{ github.event.number }}
   CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:

@@ -1,9 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // The web app, built by `opennextjs-cloudflare build`. Production is
-  // `sipdex-web`; dev and PR previews deploy it under other names
+  // `sipdex`; PR previews deploy it under other names
   // (.github/scripts/cf-deploy.sh).
-  "name": "sipdex-web",
+  "name": "sipdex",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-23",
   // global_fetch_strictly_public: the `/api` rewrite and server-side calls

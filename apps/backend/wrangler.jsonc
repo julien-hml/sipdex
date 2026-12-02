@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The API. Production is `sipdex-api`; dev and PR previews deploy the same
+  // The API. Production is `sipdex-api`; PR previews deploy the same
   // Worker under other names (.github/scripts/cf-deploy.sh).
   "name": "sipdex-api",
   "main": "src/index.ts",
