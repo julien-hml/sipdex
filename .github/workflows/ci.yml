@@ -5,6 +5,13 @@ on:
   push:
     branches: ["main", "develop"]
   merge_group:
+  # Redeploys without a new commit (deploy below).
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Never cancel a run on main or develop: it may be migrating or deploying.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 
 jobs:
   format:
@@ -80,13 +87,13 @@ jobs:
       postgres:
         image: postgres:18
         env:
-          POSTGRES_USER: fantadex
-          POSTGRES_PASSWORD: fantadex
-          POSTGRES_DB: fantadex_test
+          POSTGRES_USER: sipdex
+          POSTGRES_PASSWORD: sipdex
+          POSTGRES_DB: sipdex_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U fantadex -d fantadex_test"
+          --health-cmd "pg_isready -U sipdex -d sipdex_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -94,8 +101,8 @@ jobs:
     env:
       # The integration suite only talks to Postgres; the S3 values just need to
       # satisfy src/env.ts validation (no S3 calls are made).
-      DATABASE_URL: postgresql://fantadex:fantadex@localhost:5432/fantadex_test
-      DATABASE_URL_TEST: postgresql://fantadex:fantadex@localhost:5432/fantadex_test
+      DATABASE_URL: postgresql://sipdex:sipdex@localhost:5432/sipdex_test
+      DATABASE_URL_TEST: postgresql://sipdex:sipdex@localhost:5432/sipdex_test
       BETTER_AUTH_SECRET: test-secret
       BASE_URL: http://localhost:3000
       S3_URL: http://localhost:9000
@@ -103,6 +110,7 @@ jobs:
       S3_ACCESS_KEY_ID: test-access-key
       S3_SECRET_ACCESS_KEY: test-secret-key
       S3_PUBLIC_URL: http://localhost:9000/test-bucket/
+      MOBILE_ORIGIN: "mobile://"
 
     steps:
       - uses: actions/checkout@v4
@@ -117,3 +125,117 @@ jobs:
 
       - name: Integration tests
         run: pnpm run test:integration
+
+  test-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/setup
+
+      # Vitest: unit tests (node) + component integration tests (jsdom).
+      - name: Web unit & integration tests
+        run: pnpm run test:web
+
+  test-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/setup
+
+      - name: Install Playwright browser
+        run: pnpm --filter @sipdex/web test:e2e:install
+
+      # Builds and starts the web app; the API is mocked at the network layer.
+      - name: End-to-end tests
+        run: pnpm run test:e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 14
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: apps/web/tests/e2e/screenshots/
+          retention-days: 14
+
+  # Pushes to main deploy production, pushes to develop deploy dev, once every
+  # check above has passed: migrations, then the API and the web app Workers,
+  # then a smoke test. Skipped until Cloudflare is configured
+  # (docs/deploy.md). Re-run by hand with `gh workflow run ci.yml --ref main`.
+  deploy:
+    if: >-
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      vars.CLOUDFLARE_ACCOUNT_ID != '' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs:
+      [
+        format,
+        typecheck,
+        lint,
+        knip,
+        test-unit,
+        test-api,
+        test-integration,
+        test-web,
+        test-e2e,
+      ]
+    runs-on: ubuntu-latest
+    # The environment scopes the secrets: database, auth and S3.
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+      url: ${{ steps.deploy.outputs.web_url }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup
+        uses: ./.github/setup
+
+      # Migrations first: the new API may rely on new columns. They only add
+      # things, so the previous deployment keeps working until the new one.
+      - name: Migrate database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Production: sipdex-api + sipdex-web (on PRODUCTION_API_URL and
+      # PRODUCTION_URL when they are custom domains). Dev: sipdex-api-dev +
+      # sipdex-web-dev on workers.dev, on the dev Neon branch.
+      - name: Deploy
+        id: deploy
+        run: bash .github/scripts/cf-deploy.sh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_NAME: ${{ github.ref_name == 'main' && 'sipdex-api' || 'sipdex-api-dev' }}
+          WEB_NAME: ${{ github.ref_name == 'main' && 'sipdex-web' || 'sipdex-web-dev' }}
+          API_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_API_URL || '' }}
+          APP_URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || '' }}
+          DATABASE_URL: ${{ secrets.DATABASE_POOLED_URL || secrets.DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          S3_URL: ${{ secrets.S3_URL }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
+
+      # Through the web app's /api rewrite: checks both Workers and the
+      # database at once.
+      - name: Smoke test
+        run: |
+          curl --fail --retry 10 --retry-delay 3 --retry-all-errors \
+            "${{ steps.deploy.outputs.web_url }}/api/health"

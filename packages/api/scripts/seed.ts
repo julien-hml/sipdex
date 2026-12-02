@@ -1,58 +1,42 @@
+import { faker } from "@faker-js/faker"
 import "dotenv/config"
 import { eq } from "drizzle-orm"
-import { readFile } from "node:fs/promises"
 import { auth } from "../src/auth"
 import { db, pool } from "../src/db"
 import {
+  brands as brandsTable,
   countries as countriesTable,
-  fantaCountries,
-  fanta as fantaTable,
+  drinkCountries,
+  drinks as drinksTable,
   tastings,
   users,
 } from "../src/db/schema"
 import { resolveCountry } from "../src/lib/countries/resolve-country"
 import { logger } from "../src/lib/logger/logger"
+import { slugify } from "../src/lib/slugify/slugify"
 import { uploadImage } from "../src/storage"
-
-const COUNTRY_INPUTS = [
-  "France",
-  "Germany",
-  "Italy",
-  "Spain",
-  "Japan",
-  "United States",
-  "Brazil",
-]
-
-const FANTA_SEED = [
-  { flavour: "Orange", countryCodes: ["FR", "DE"] },
-  { flavour: "Lemon", countryCodes: ["IT"] },
-  { flavour: "Grape", countryCodes: ["ES", "US"] },
-  { flavour: "Strawberry", countryCodes: ["JP"] },
-  { flavour: "Exotic", countryCodes: ["BR", "FR"] },
-]
-
-const USER_SEED = [
-  {
-    name: "Admin",
-    email: "admin@fantadex.io",
-    password: "Password123!",
-    role: "admin" as const,
-  },
-  {
-    name: "User",
-    email: "user@fantadex.io",
-    password: "Password123!",
-    role: "user" as const,
-  },
-]
+import { BRAND_SEED, COUNTRY_INPUTS, DRINK_SEED, USER_SEED } from "./seed-data"
 
 const clearData = async () => {
   await db.delete(tastings)
-  await db.delete(fantaCountries)
-  await db.delete(fantaTable)
+  await db.delete(drinkCountries)
+  await db.delete(drinksTable)
+  await db.delete(brandsTable)
   await db.delete(countriesTable)
   await db.delete(users)
+}
+
+// Fetch a random faker image and return it as a File ready for S3 upload.
+const fetchSeedImage = async () => {
+  const response = await fetch(faker.image.url({ width: 512, height: 512 }))
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch seed image: ${response.status}`)
+  }
+
+  const type = response.headers.get("content-type") ?? "image/jpeg"
+
+  return new File([Buffer.from(await response.arrayBuffer())], "seed", { type })
 }
 
 const seedCountries = async () => {
@@ -74,28 +58,60 @@ const seedCountries = async () => {
   return new Map(rows.map((row) => [row.code, row.id]))
 }
 
-const uploadSeedImage = async () => {
-  const buffer = await readFile(new URL("../bruno/sample.png", import.meta.url))
-  const image = new File([buffer], "sample.png", { type: "image/png" })
+type SeededBrand = { id: string; slug: string }
 
-  return uploadImage({ image, folder: "fanta", name: "seed.png" })
+const seedBrands = async () => {
+  const values = await Promise.all(
+    BRAND_SEED.map(async ({ name }) => {
+      const slug = slugify(name)
+      const image = await fetchSeedImage()
+      const logoKey = await uploadImage({ image, folder: "brands", name: slug })
+
+      return { name, slug, logoKey }
+    }),
+  )
+
+  const rows = await db.insert(brandsTable).values(values).returning({
+    id: brandsTable.id,
+    name: brandsTable.name,
+    slug: brandsTable.slug,
+  })
+
+  return new Map<string, SeededBrand>(
+    rows.map((row) => [row.name, { id: row.id, slug: row.slug }]),
+  )
 }
 
-const seedFanta = async (
+const seedDrinks = async (
   countryIdByCode: Map<string, string>,
-  imageKey: string,
+  brandByName: Map<string, SeededBrand>,
 ) => {
-  const createdFanta = await db
-    .insert(fantaTable)
-    .values(
-      FANTA_SEED.map(({ flavour }) => ({
-        flavour,
-        imageKey,
-      })),
-    )
-    .returning({ id: fantaTable.id })
+  const values = await Promise.all(
+    DRINK_SEED.map(async ({ flavour, brand }) => {
+      const seededBrand = brandByName.get(brand)
 
-  const links = FANTA_SEED.flatMap(({ countryCodes }, index) =>
+      if (!seededBrand) {
+        throw new Error(`Missing seeded brand "${brand}"`)
+      }
+
+      const slug = slugify(flavour)
+      const image = await fetchSeedImage()
+      const imageKey = await uploadImage({
+        image,
+        folder: seededBrand.slug,
+        name: slug,
+      })
+
+      return { flavour, slug, brandId: seededBrand.id, imageKey }
+    }),
+  )
+
+  const createdDrinks = await db
+    .insert(drinksTable)
+    .values(values)
+    .returning({ id: drinksTable.id })
+
+  const links = DRINK_SEED.flatMap(({ countryCodes }, index) =>
     countryCodes.map((code) => {
       const countryId = countryIdByCode.get(code)
 
@@ -103,21 +119,19 @@ const seedFanta = async (
         throw new Error(`Missing seeded country for code "${code}"`)
       }
 
-      return { fantaId: createdFanta[index].id, countryId }
+      return { drinkId: createdDrinks[index].id, countryId }
     }),
   )
 
-  await db.insert(fantaCountries).values(links)
+  await db.insert(drinkCountries).values(links)
 
-  return createdFanta.map((f) => f.id)
+  return createdDrinks.map((d) => d.id)
 }
 
 const seedUsers = () =>
   Promise.all(
     USER_SEED.map(async ({ name, email, password, role }) => {
-      await auth.api.signUpEmail({
-        body: { name, email, password },
-      })
+      await auth.api.signUpEmail({ body: { name, email, password } })
 
       const user = await db.query.users.findFirst({
         where: eq(users.email, email),
@@ -135,12 +149,12 @@ const seedUsers = () =>
     }),
   )
 
-const seedTastings = async (userIds: string[], fantaIds: string[]) => {
+const seedTastings = async (userIds: string[], drinkIds: string[]) => {
   // 3 tastings per user, offset so the two users overlap on one flavour.
   const values = userIds.flatMap((userId, userIndex) =>
     [0, 1, 2].map((offset) => ({
       userId,
-      fantaId: fantaIds[(userIndex * 2 + offset) % fantaIds.length],
+      drinkId: drinkIds[(userIndex * 2 + offset) % drinkIds.length],
     })),
   )
 
@@ -151,24 +165,24 @@ const main = async () => {
   logger.info("🧹 Clearing existing data...")
   await clearData()
 
-  logger.info("🪣 Ensuring bucket + uploading shared Fanta image...")
-  const imageKey = await uploadSeedImage()
-
-  logger.info("🌍 Seeding 7 countries...")
+  logger.info("🌍 Seeding countries...")
   const countryIdByCode = await seedCountries()
 
-  logger.info("👤 Seeding 2 users (1 admin, 1 default)...")
+  logger.info("🏷️  Seeding brands (uploading real logos)...")
+  const brandByName = await seedBrands()
+
+  logger.info("👤 Seeding users (1 admin, 1 default)...")
   const userIds = await seedUsers()
 
-  logger.info("🥤 Seeding 5 Fanta...")
-  const fantaIds = await seedFanta(countryIdByCode, imageKey)
+  logger.info("🥤 Seeding drinks (uploading real images)...")
+  const drinkIds = await seedDrinks(countryIdByCode, brandByName)
 
-  logger.info("😋 Seeding 3 tastings per user...")
-  await seedTastings(userIds, fantaIds)
+  logger.info("😋 Seeding tastings...")
+  await seedTastings(userIds, drinkIds)
 
   logger.info("✅ Seed complete")
-  logger.info("   Admin: admin@fantadex.io / Password123!")
-  logger.info("   User:  user@fantadex.io / Password123!")
+  logger.info("   Admin: admin@sipdex.io / Password123!")
+  logger.info("   User:  user@sipdex.io / Password123!")
 
   await pool.end()
 }

@@ -1,0 +1,156 @@
+{
+  "metadata": {
+    "title": "Sipdex",
+    "description": "Catalogue drinks from around the world and track the ones you've tasted."
+  },
+  "retry": "Retry",
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "profile": "Profile",
+    "settings": "Settings",
+    "admin": "Admin"
+  },
+  "home": {
+    "title": "Drinks",
+    "subtitle": "Every flavour in the catalogue, from every brand and country.",
+    "empty": "No drinks yet"
+  },
+  "drink": {
+    "markTasted": "Mark as tasted",
+    "markUntasted": "Mark as not tasted",
+    "moreCountries": "+{count}",
+    "tasted": "Tasted"
+  },
+  "errors": {
+    "default": "Something went wrong",
+    "INTERNAL_ERROR": "A server error occurred",
+    "NOT_FOUND": "Not found",
+    "BAD_REQUEST": "Invalid request",
+    "CONFLICT": "This already exists",
+    "UNAUTHORIZED": "Please sign in",
+    "FORBIDDEN": "You do not have permission",
+    "drink": {
+      "BAD_REQUEST": "Please select a valid brand and country",
+      "CONFLICT": "This flavour already exists"
+    },
+    "countries": {
+      "BAD_REQUEST": "Unknown country — use a code like FR or a name like France",
+      "CONFLICT": "This country already exists"
+    },
+    "brands": {
+      "CONFLICT": "This brand already exists"
+    }
+  },
+  "drinkDetail": {
+    "back": "All drinks",
+    "notFound": "This drink doesn't exist",
+    "countries": "{count, plural, one {Available in # country} other {Available in # countries}}"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "signIn": {
+      "title": "Sign in",
+      "description": "Track the drinks you've tasted.",
+      "submit": "Sign in",
+      "success": "Signed in"
+    },
+    "signUp": {
+      "title": "Create an account",
+      "description": "Start your own drink collection.",
+      "submit": "Create account",
+      "success": "Account created, please sign in"
+    },
+    "toggleToSignUp": "No account? Sign up",
+    "toggleToSignIn": "Already have an account? Sign in",
+    "errors": {
+      "emailInvalid": "Enter a valid email address",
+      "passwordRequired": "Please enter your password",
+      "passwordMin": "Password must be at least 8 characters",
+      "passwordWeak": "Password must include a lowercase, uppercase, number and special character",
+      "passwordMismatch": "Passwords do not match"
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "signedInAs": "Signed in as {email}",
+    "logout": "Log out"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Personalise how Sipdex looks on this device.",
+    "theme": {
+      "label": "Theme",
+      "description": "Follow your system or pick a mode.",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": {
+      "label": "Language",
+      "description": "Used for the whole interface and country names.",
+      "en": "English",
+      "fr": "Français"
+    }
+  },
+  "admin": {
+    "title": "Admin",
+    "subtitle": "Add brands, countries and drinks to the catalogue.",
+    "tabs": {
+      "brand": "Brand",
+      "country": "Country",
+      "drink": "Drink"
+    },
+    "image": {
+      "pickImage": "Library",
+      "takePhoto": "Camera",
+      "preview": "Selected image",
+      "errors": {
+        "invalidType": "Use a PNG or JPEG image",
+        "tooLarge": "The image must be 5 MB or less"
+      }
+    },
+    "brands": {
+      "title": "Add a brand",
+      "label": "Brand",
+      "placeholder": "e.g. Coca-Cola",
+      "image": "Logo",
+      "submit": "Add brand",
+      "success": "{name} added",
+      "errors": {
+        "nameRequired": "Please enter a brand name",
+        "imageRequired": "Please add a logo"
+      }
+    },
+    "countries": {
+      "title": "Add a country",
+      "label": "Country",
+      "placeholder": "e.g. FR or France",
+      "submit": "Add country",
+      "success": "{name} added",
+      "errors": {
+        "nameRequired": "Please enter a country"
+      }
+    },
+    "drink": {
+      "title": "Add a drink",
+      "flavour": "Flavour",
+      "brand": "Brand",
+      "brandPlaceholder": "Select a brand",
+      "countries": "Countries",
+      "image": "Image",
+      "submit": "Add drink",
+      "success": "{flavour} added",
+      "searchPlaceholder": "Search countries",
+      "empty": "No country found",
+      "errors": {
+        "flavourRequired": "Please enter a flavour",
+        "brandRequired": "Please select a brand",
+        "countriesRequired": "Please select at least one country",
+        "imageRequired": "Please add an image"
+      }
+    }
+  }
+}

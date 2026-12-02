@@ -8,7 +8,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated"
-import { useForegroundColor } from "@/hooks/use-foreground-color"
+import { Icon } from "@/components/ui/icon"
 
 type SpinnerProps = {
   size?: number
@@ -19,27 +19,22 @@ const SPIN_DURATION = 1000
 const FULL_TURN = 360
 
 export const Spinner = ({ size = 24, className }: SpinnerProps) => {
-  const rotation = useSharedValue(0)
-  const color = useForegroundColor()
-
-  useEffect(() => {
-    rotation.value = withRepeat(
+  const rotation = useSharedValue(
+    withRepeat(
       withTiming(FULL_TURN, { duration: SPIN_DURATION, easing: Easing.linear }),
       -1,
-    )
+    ),
+  )
 
-    return () => {
-      cancelAnimation(rotation)
-    }
-  }, [rotation])
+  useEffect(() => () => cancelAnimation(rotation), [rotation])
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
   }))
 
   return (
-    <Animated.View style={animatedStyle} className={className}>
-      <LoaderCircle size={size} color={color} />
+    <Animated.View style={animatedStyle}>
+      <Icon as={LoaderCircle} size={size} className={className} />
     </Animated.View>
   )
 }

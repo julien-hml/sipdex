@@ -7,6 +7,10 @@
     "lint": {
       "dependsOn": ["^lint"]
     },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"]
+    },
     "dev": {
       "persistent": true,
       "cache": false
@@ -19,14 +23,18 @@
     "IS_TEST",
     "DATABASE_URL",
     "DATABASE_URL_TEST",
+    "SOURCE_DATABASE_URL",
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
     "TRUSTED_ORIGINS",
+    "MOBILE_ORIGIN",
     "S3_URL",
     "S3_BUCKET_NAME",
     "S3_ACCESS_KEY_ID",
     "S3_SECRET_ACCESS_KEY",
     "S3_PUBLIC_URL",
-    "LOG_LEVEL"
+    "LOG_LEVEL",
+    "EXPO_PUBLIC_API_URL",
+    "NEXT_PUBLIC_API_URL"
   ]
 }

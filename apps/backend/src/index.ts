@@ -1,8 +1,15 @@
-import { createApp, env, logger } from "@fantadex/api/server"
-import { serve } from "@hono/node-server"
+import { createApp, runWithDatabase } from "@sipdex/api/server"
+import type { ExecutionContext } from "hono"
 
 const app = createApp()
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  logger.info(`🚀 fantadex-backend listening on http://localhost:${info.port}`)
-})
+// Cloudflare Worker (wrangler.jsonc): each request gets its own database
+// connection, closed after the response. Locally, src/dev.ts serves the same
+// app from a Node server with one shared pool.
+export default {
+  fetch: (request: Request, env: unknown, ctx: ExecutionContext) =>
+    runWithDatabase(
+      () => Promise.resolve(app.fetch(request, env, ctx)),
+      (promise) => ctx.waitUntil(promise),
+    ),
+}

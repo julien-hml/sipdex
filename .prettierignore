@@ -5,5 +5,19 @@ node_modules
 .turbo
 data
 packages/api/drizzle
+
+# expo prebuild native output (generated)
+ios
+android
 pnpm-lock.yaml
 .husky/_
+expo-env.d.ts
+# next.js / playwright output
+**/.next
+**/next-env.d.ts
+**/playwright-report
+**/test-results
+apps/web/tests/e2e/screenshots
+# cloudflare build output (opennextjs-cloudflare, wrangler)
+**/.open-next
+**/.wrangler

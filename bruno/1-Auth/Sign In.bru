@@ -18,7 +18,7 @@ body:json {
 }
 
 vars:pre-request {
-  email: admin@fantadex.io
+  email: admin@sipdex.io
   password: Password123!
 }
 
@@ -32,6 +32,6 @@ script:post-response {
 
 docs {
   Signs in and saves the bearer token to the `token` env var, used by every
-  authenticated request. Admin-only endpoints (create country / fanta) require
+  authenticated request. Admin-only endpoints (create country / brand / drink) require
   the account to be an admin — run `pnpm seed` or `pnpm make-admin <email>`.
 }

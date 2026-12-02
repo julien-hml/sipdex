@@ -33,7 +33,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to add an image.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to capture an image."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

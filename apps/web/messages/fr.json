@@ -1,0 +1,156 @@
+{
+  "metadata": {
+    "title": "Sipdex",
+    "description": "Cataloguez les boissons du monde entier et suivez celles que vous avez goûtées."
+  },
+  "retry": "Réessayer",
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil",
+    "profile": "Profil",
+    "settings": "Paramètres",
+    "admin": "Admin"
+  },
+  "home": {
+    "title": "Boissons",
+    "subtitle": "Tous les parfums du catalogue, de toutes les marques et de tous les pays.",
+    "empty": "Aucune boisson pour le moment"
+  },
+  "drink": {
+    "markTasted": "Marquer comme goûté",
+    "markUntasted": "Marquer comme non goûté",
+    "moreCountries": "+{count}",
+    "tasted": "Goûté"
+  },
+  "errors": {
+    "default": "Une erreur est survenue",
+    "INTERNAL_ERROR": "Une erreur serveur est survenue",
+    "NOT_FOUND": "Introuvable",
+    "BAD_REQUEST": "Requête invalide",
+    "CONFLICT": "Cet élément existe déjà",
+    "UNAUTHORIZED": "Veuillez vous connecter",
+    "FORBIDDEN": "Vous n'avez pas la permission",
+    "drink": {
+      "BAD_REQUEST": "Veuillez sélectionner une marque et un pays valides",
+      "CONFLICT": "Ce parfum existe déjà"
+    },
+    "countries": {
+      "BAD_REQUEST": "Pays inconnu — utilisez un code comme FR ou un nom comme France",
+      "CONFLICT": "Ce pays existe déjà"
+    },
+    "brands": {
+      "CONFLICT": "Cette marque existe déjà"
+    }
+  },
+  "drinkDetail": {
+    "back": "Toutes les boissons",
+    "notFound": "Cette boisson n'existe pas",
+    "countries": "{count, plural, one {Disponible dans # pays} other {Disponible dans # pays}}"
+  },
+  "auth": {
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "confirmPassword": "Confirmer le mot de passe",
+    "signIn": {
+      "title": "Connexion",
+      "description": "Suivez les boissons que vous avez goûtées.",
+      "submit": "Se connecter",
+      "success": "Connecté"
+    },
+    "signUp": {
+      "title": "Créer un compte",
+      "description": "Commencez votre propre collection de boissons.",
+      "submit": "Créer un compte",
+      "success": "Compte créé, veuillez vous connecter"
+    },
+    "toggleToSignUp": "Pas de compte ? Inscrivez-vous",
+    "toggleToSignIn": "Vous avez déjà un compte ? Connectez-vous",
+    "errors": {
+      "emailInvalid": "Saisissez une adresse e-mail valide",
+      "passwordRequired": "Veuillez saisir votre mot de passe",
+      "passwordMin": "Le mot de passe doit contenir au moins 8 caractères",
+      "passwordWeak": "Le mot de passe doit contenir une minuscule, une majuscule, un chiffre et un caractère spécial",
+      "passwordMismatch": "Les mots de passe ne correspondent pas"
+    }
+  },
+  "profile": {
+    "title": "Profil",
+    "signedInAs": "Connecté en tant que {email}",
+    "logout": "Se déconnecter"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "subtitle": "Personnalisez l'apparence de Sipdex sur cet appareil.",
+    "theme": {
+      "label": "Thème",
+      "description": "Suivez votre système ou choisissez un mode.",
+      "system": "Système",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "language": {
+      "label": "Langue",
+      "description": "Utilisée pour toute l'interface et les noms de pays.",
+      "en": "English",
+      "fr": "Français"
+    }
+  },
+  "admin": {
+    "title": "Admin",
+    "subtitle": "Ajoutez des marques, des pays et des boissons au catalogue.",
+    "tabs": {
+      "brand": "Marque",
+      "country": "Pays",
+      "drink": "Boisson"
+    },
+    "image": {
+      "pickImage": "Galerie",
+      "takePhoto": "Caméra",
+      "preview": "Image sélectionnée",
+      "errors": {
+        "invalidType": "Utilisez une image PNG ou JPEG",
+        "tooLarge": "L'image doit faire 5 Mo maximum"
+      }
+    },
+    "brands": {
+      "title": "Ajouter une marque",
+      "label": "Marque",
+      "placeholder": "ex. Coca-Cola",
+      "image": "Logo",
+      "submit": "Ajouter la marque",
+      "success": "{name} ajoutée",
+      "errors": {
+        "nameRequired": "Veuillez saisir un nom de marque",
+        "imageRequired": "Veuillez ajouter un logo"
+      }
+    },
+    "countries": {
+      "title": "Ajouter un pays",
+      "label": "Pays",
+      "placeholder": "ex. FR ou France",
+      "submit": "Ajouter le pays",
+      "success": "{name} ajouté",
+      "errors": {
+        "nameRequired": "Veuillez saisir un pays"
+      }
+    },
+    "drink": {
+      "title": "Ajouter une boisson",
+      "flavour": "Parfum",
+      "brand": "Marque",
+      "brandPlaceholder": "Sélectionner une marque",
+      "countries": "Pays",
+      "image": "Image",
+      "submit": "Ajouter la boisson",
+      "success": "{flavour} ajouté",
+      "searchPlaceholder": "Rechercher des pays",
+      "empty": "Aucun pays trouvé",
+      "errors": {
+        "flavourRequired": "Veuillez saisir un parfum",
+        "brandRequired": "Veuillez sélectionner une marque",
+        "countriesRequired": "Veuillez sélectionner au moins un pays",
+        "imageRequired": "Veuillez ajouter une image"
+      }
+    }
+  }
+}

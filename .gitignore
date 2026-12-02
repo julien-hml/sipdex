@@ -25,3 +25,6 @@ data/
 .vercel
 .claude
 .superpowers
+CLAUDE.md
+# deploy wizard (scripts/setup-deploy.sh)
+.env.deploy

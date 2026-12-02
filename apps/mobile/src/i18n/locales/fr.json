@@ -1,6 +1,112 @@
 {
-  "welcome": "Bienvenue sur Fantadex",
+  "welcome": "Bienvenue sur Sipdex",
   "retry": "Réessayer",
+  "drink": {
+    "markTasted": "Marquer comme goûté",
+    "markUntasted": "Marquer comme non goûté"
+  },
+  "tabs": {
+    "home": "Accueil",
+    "profile": "Profil",
+    "admin": "Admin"
+  },
+  "admin": {
+    "tabs": {
+      "brand": "Marque",
+      "country": "Pays",
+      "drink": "Boisson"
+    },
+    "image": {
+      "pickImage": "Galerie",
+      "takePhoto": "Caméra",
+      "errors": {
+        "cameraDenied": "L'autorisation de la caméra est requise"
+      }
+    },
+    "brands": {
+      "title": "Ajouter une marque",
+      "label": "Marque",
+      "placeholder": "ex. Coca-Cola",
+      "image": "Logo",
+      "submit": "Ajouter la marque",
+      "success": "{{name}} ajoutée",
+      "errors": {
+        "nameRequired": "Veuillez saisir un nom de marque",
+        "imageRequired": "Veuillez ajouter un logo"
+      }
+    },
+    "countries": {
+      "title": "Ajouter un pays",
+      "label": "Pays",
+      "placeholder": "ex. FR ou France",
+      "submit": "Ajouter le pays",
+      "success": "{{name}} ajouté",
+      "errors": {
+        "nameRequired": "Veuillez saisir un pays"
+      }
+    },
+    "drink": {
+      "title": "Ajouter une boisson",
+      "flavour": "Parfum",
+      "brand": "Marque",
+      "brandPlaceholder": "Sélectionner une marque",
+      "countries": "Pays",
+      "image": "Image",
+      "submit": "Ajouter la boisson",
+      "success": "{{flavour}} ajouté",
+      "searchPlaceholder": "Rechercher des pays",
+      "empty": "Aucun pays trouvé",
+      "errors": {
+        "flavourRequired": "Veuillez saisir un parfum",
+        "brandRequired": "Veuillez sélectionner une marque",
+        "countriesRequired": "Veuillez sélectionner au moins un pays",
+        "imageRequired": "Veuillez ajouter une image"
+      }
+    }
+  },
+  "auth": {
+    "name": "Nom",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "confirmPassword": "Confirmer le mot de passe",
+    "signUp": {
+      "title": "Inscription",
+      "submit": "Créer un compte",
+      "success": "Compte créé, veuillez vous connecter"
+    },
+    "signIn": {
+      "submit": "Se connecter",
+      "success": "Connecté"
+    },
+    "toggleToSignUp": "Pas de compte ? Inscrivez-vous",
+    "toggleToSignIn": "Vous avez déjà un compte ? Connectez-vous",
+    "errors": {
+      "nameRequired": "Veuillez saisir votre nom",
+      "emailInvalid": "Saisissez une adresse e-mail valide",
+      "passwordRequired": "Veuillez saisir votre mot de passe",
+      "passwordMin": "Le mot de passe doit contenir au moins 8 caractères",
+      "passwordWeak": "Le mot de passe doit contenir une minuscule, une majuscule, un chiffre et un caractère spécial",
+      "passwordMismatch": "Les mots de passe ne correspondent pas"
+    }
+  },
+  "profile": {
+    "title": "Page de profil",
+    "logout": "Se déconnecter"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "theme": {
+      "label": "Thème",
+      "system": "Système",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "language": {
+      "label": "Langue",
+      "en": "English",
+      "fr": "Français"
+    }
+  },
   "errors": {
     "default": "Une erreur est survenue",
     "INTERNAL_ERROR": "Une erreur serveur est survenue",
@@ -8,6 +114,17 @@
     "BAD_REQUEST": "Requête invalide",
     "CONFLICT": "Cet élément existe déjà",
     "UNAUTHORIZED": "Veuillez vous connecter",
-    "FORBIDDEN": "Vous n'avez pas la permission"
+    "FORBIDDEN": "Vous n'avez pas la permission",
+    "countries": {
+      "BAD_REQUEST": "Pays inconnu — utilisez un code comme FR ou un nom comme France",
+      "CONFLICT": "Ce pays existe déjà"
+    },
+    "brands": {
+      "CONFLICT": "Cette marque existe déjà"
+    },
+    "drink": {
+      "BAD_REQUEST": "Veuillez sélectionner une marque et un pays valides",
+      "CONFLICT": "Ce parfum existe déjà"
+    }
   }
 }

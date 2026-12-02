@@ -9,7 +9,10 @@ catalog:
   "@types/node": ^20.11.17
 
 allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
   esbuild: true
+  workerd: true
 
 minimumReleaseAgeExclude:
   - "@expo/cli@57.0.8"

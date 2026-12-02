@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The web app, built by `opennextjs-cloudflare build`. Production is
+  // `sipdex-web`; dev and PR previews deploy it under other names
+  // (.github/scripts/cf-deploy.sh).
+  "name": "sipdex-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-23",
+  // global_fetch_strictly_public: the `/api` rewrite and server-side calls
+  // reach the API Worker through its public URL, as any other site.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  "observability": {
+    "enabled": true,
+  },
+}
