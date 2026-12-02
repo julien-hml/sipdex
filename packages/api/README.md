@@ -235,21 +235,22 @@ server refuses to boot on invalid config.
 
 ## Scripts
 
-| Script             | Description                                         |
-| ------------------ | --------------------------------------------------- |
-| `pnpm dev`         | Run the API with hot reload (tsx watch)             |
-| `pnpm start`       | Run the API once                                    |
-| `pnpm typecheck`   | `tsc --noEmit`                                      |
-| `pnpm lint`        | ESLint                                              |
-| `pnpm lint:fix`    | ESLint with `--fix`                                 |
-| `pnpm format`      | Prettier check                                      |
-| `pnpm format:fix`  | Prettier write                                      |
-| `pnpm db:generate` | Generate a SQL migration from the schema            |
-| `pnpm db:migrate`  | Apply pending migrations                            |
-| `pnpm db:push`     | Push the schema directly (no migration files)       |
-| `pnpm db:studio`   | Open Drizzle Studio                                 |
-| `pnpm make-admin`  | Promote a user to admin: `pnpm make-admin <email>`  |
-| `pnpm seed`        | Reset & seed countries, drinks, users, and tastings |
+| Script              | Description                                         |
+| ------------------- | --------------------------------------------------- |
+| `pnpm dev`          | Run the API with hot reload (tsx watch)             |
+| `pnpm start`        | Run the API once                                    |
+| `pnpm typecheck`    | `tsc --noEmit`                                      |
+| `pnpm lint`         | ESLint                                              |
+| `pnpm lint:fix`     | ESLint with `--fix`                                 |
+| `pnpm format`       | Prettier check                                      |
+| `pnpm format:fix`   | Prettier write                                      |
+| `pnpm db:generate`  | Generate a SQL migration from the schema            |
+| `pnpm db:migrate`   | Apply pending migrations                            |
+| `pnpm db:push`      | Push the schema directly (no migration files)       |
+| `pnpm db:studio`    | Open Drizzle Studio                                 |
+| `pnpm make-admin`   | Promote a user to admin: `pnpm make-admin <email>`  |
+| `pnpm seed`         | Reset & seed countries, drinks, users, and tastings |
+| `pnpm seed:catalog` | Add the missing catalog (keeps existing data)       |
 
 ### Git hooks
 
