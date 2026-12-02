@@ -109,6 +109,17 @@ too: set them last. They must be **repository** variables (job conditions
 cannot read environment variables). `gh workflow run ci.yml --ref main`
 redeploys without a new commit.
 
+## Catalog
+
+The countries (all of ISO 3166), brands and drinks of
+[catalog-data.ts](../packages/api/scripts/catalog-data.ts) are seeded by
+`pnpm --filter @sipdex/api seed:catalog`: it adds what is missing, with a
+plain-color placeholder image for each new brand or drink, and keeps the rest.
+Run the **Seed catalog** workflow (`gh workflow run seed-catalog.yml`) to add
+them to production; PR previews run it on their branch. To replace a
+placeholder, upload the real image to R2 under the same key
+(`brands/<brand>`, `<brand>/<drink>`).
+
 ## PR previews
 
 Each push to a pull request reuses its Neon branch (data created while testing
