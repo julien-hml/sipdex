@@ -19,7 +19,8 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:reset": "tsx scripts/db-reset.ts",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "seed:countries": "tsx scripts/seed-countries.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.699.0",
