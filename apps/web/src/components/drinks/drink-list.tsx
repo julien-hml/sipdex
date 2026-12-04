@@ -11,9 +11,10 @@ import { client } from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
 import { drinkKeys } from "@/lib/drinks-cache"
 
-const SKELETON_COUNT = 6
+const SKELETON_COUNT = 8
 
-const GRID_CLASS_NAME = "grid gap-3 sm:grid-cols-2"
+const GRID_CLASS_NAME =
+  "grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"
 
 export const DrinkList = () => {
   const t = useTranslations()
@@ -38,7 +39,7 @@ export const DrinkList = () => {
     return (
       <div className={GRID_CLASS_NAME} aria-busy="true">
         {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-          <Skeleton key={index} className="h-[88px] rounded-xl" />
+          <Skeleton key={index} className="aspect-4/5 rounded-3xl" />
         ))}
       </div>
     )
@@ -48,7 +49,7 @@ export const DrinkList = () => {
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">
         <p className="text-muted-foreground">{t("errors.default")}</p>
-        <Button variant="outline" onClick={() => void refetch()}>
+        <Button variant="outline" size="lg" onClick={() => void refetch()}>
           {t("retry")}
         </Button>
       </div>
@@ -57,7 +58,7 @@ export const DrinkList = () => {
 
   if (data.result.length === 0) {
     return (
-      <p className="py-16 text-center text-muted-foreground">
+      <p className="py-16 text-center font-heading text-2xl text-muted-foreground">
         {t("home.empty")}
       </p>
     )

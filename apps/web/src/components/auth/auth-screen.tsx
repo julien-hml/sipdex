@@ -24,7 +24,7 @@ export const AuthScreen = () => {
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl">{t(`${mode}.title`)}</CardTitle>
+        <CardTitle className="text-3xl">{t(`${mode}.title`)}</CardTitle>
         <CardDescription>{t(`${mode}.description`)}</CardDescription>
       </CardHeader>
       <CardContent>

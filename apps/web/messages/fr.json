@@ -9,12 +9,15 @@
     "home": "Accueil",
     "profile": "Profil",
     "settings": "Paramètres",
-    "admin": "Admin"
+    "admin": "Admin",
+    "ticker": "Goûtez le monde, une canette à la fois"
   },
   "home": {
     "title": "Boissons",
     "subtitle": "Tous les parfums du catalogue, de toutes les marques et de tous les pays.",
-    "empty": "Aucune boisson pour le moment"
+    "empty": "Aucune boisson pour le moment",
+    "kicker": "Le catalogue des boissons",
+    "tape": "Tous les parfums · Toutes les marques · Tous les pays"
   },
   "drink": {
     "markTasted": "Marquer comme goûté",

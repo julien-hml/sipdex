@@ -9,12 +9,15 @@
     "home": "Home",
     "profile": "Profile",
     "settings": "Settings",
-    "admin": "Admin"
+    "admin": "Admin",
+    "ticker": "Taste the world, one can at a time"
   },
   "home": {
     "title": "Drinks",
     "subtitle": "Every flavour in the catalogue, from every brand and country.",
-    "empty": "No drinks yet"
+    "empty": "No drinks yet",
+    "kicker": "The drink catalogue",
+    "tape": "Every flavour · Every brand · Every country"
   },
   "drink": {
     "markTasted": "Mark as tasted",
