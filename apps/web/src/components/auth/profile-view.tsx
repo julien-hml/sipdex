@@ -32,11 +32,11 @@ export const ProfileView = ({ email }: ProfileViewProps) => {
       <CardHeader className="items-center text-center">
         <div
           aria-hidden
-          className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-muted font-heading text-2xl font-semibold uppercase"
+          className="mx-auto mb-3 flex size-20 -rotate-6 items-center justify-center rounded-[1.75rem] bg-lime font-heading text-4xl font-semibold text-plum uppercase"
         >
           {email.charAt(0)}
         </div>
-        <CardTitle className="text-xl">{t("title")}</CardTitle>
+        <CardTitle className="text-3xl">{t("title")}</CardTitle>
         <CardDescription>{t("signedInAs", { email })}</CardDescription>
       </CardHeader>
       <CardContent>
