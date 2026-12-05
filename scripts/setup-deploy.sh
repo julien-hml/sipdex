@@ -439,8 +439,8 @@ pause
 
 # ── 8 ─────────────────────────────────────────────────────────────────────
 stage "Neon: 'preview' branch"
-say "'preview' is production without user accounts (catalog only): every PR"
-say "branch is a copy of it."
+say "'preview' is production's catalog with test accounts instead of real"
+say "users: every PR database is a fresh copy of it, on each push."
 preview_id=$(neon_branch preview "$main_id")
 PREVIEW_DATABASE_URL=$(neon_url "$preview_id")
 write_env PREVIEW_DATABASE_URL "$PREVIEW_DATABASE_URL"
@@ -452,7 +452,9 @@ fi
 # Always: production users must never reach a PR. Sessions, accounts and
 # tastings go with them (ON DELETE CASCADE).
 psql_exec "$PREVIEW_DATABASE_URL" 'DELETE FROM users; DELETE FROM verifications;'
-printf '  %s✓ preview has the catalog, no users%s\n' "$GREEN" "$RESET"
+# Then the test accounts reviewers sign in with on PR previews.
+DATABASE_URL="$PREVIEW_DATABASE_URL" pnpm --silent --filter @sipdex/api db:seed-accounts
+printf '  %s✓ preview has the catalog and the test accounts, no real users%s\n' "$GREEN" "$RESET"
 pause
 
 # ── 9 ─────────────────────────────────────────────────────────────────────
