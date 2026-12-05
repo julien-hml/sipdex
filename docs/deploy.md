@@ -17,7 +17,7 @@ Neon project `sipdex`
 
 ```text
 push to main  -> production  migrate main -> sipdex-api, sipdex -> smoke test
-pull request  -> preview     branch preview/pr-<n> -> migrate -> sipdex-api-pr-<n>, sipdex-pr-<n> -> comment
+pull request  -> preview     branch preview/pr-<n> -> migrate -> seed accounts (new branch) -> sipdex-api-pr-<n>, sipdex-pr-<n> -> comment
 ```
 
 Workers live on `https://<name>.<subdomain>.workers.dev`; production can use
@@ -115,6 +115,14 @@ Each push to a pull request reuses its Neon branch (data created while testing
 survives), applies its migrations, redeploys both Workers under the same names
 and updates a sticky comment with the URLs. Closing the PR deletes the Workers
 and the branch.
+
+When the branch is new, `pnpm --filter @sipdex/api db:seed-accounts` adds the
+seed accounts on top of production's catalog: `admin@sipdex.io` and
+`user@sipdex.io`, password `Password123!`
+([seed-data.ts](../packages/api/scripts/seed-data.ts)), with a few tastings.
+Anyone with a preview URL can sign in with them, admin included: previews hold
+no real user data, but they share the `sipdex-images` bucket with production,
+so an image uploaded as admin on a preview lands there too.
 
 ## Locally on Workers
 

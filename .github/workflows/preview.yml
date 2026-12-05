@@ -37,6 +37,7 @@ jobs:
 
       # Copied from `preview`: production's catalog without users. Reused on
       # later pushes, so data created while testing the preview survives.
+      # `created` tells the seed step below whether it is new.
       - name: Create the preview database branch
         id: db
         run: node .github/scripts/neon-branch.mjs
@@ -52,6 +53,23 @@ jobs:
         run: pnpm db:migrate
         env:
           DATABASE_URL: ${{ steps.db.outputs.db_url }}
+
+      # Test accounts for reviewers, on top of the copied catalog. Only on a new
+      # branch (or a re-run, in case seeding failed the first time) so later
+      # pushes keep what was changed while testing. Idempotent.
+      - name: Seed the test accounts
+        if: steps.db.outputs.created == 'true' || github.run_attempt > 1
+        run: pnpm --filter @sipdex/api db:seed-accounts
+        env:
+          DATABASE_URL: ${{ steps.db.outputs.db_url }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          # The API's env schema requires these; seeding accounts uses none.
+          MOBILE_ORIGIN: mobile://
+          S3_URL: ${{ secrets.S3_URL }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
 
       - name: Deploy the preview Workers
         id: deploy
@@ -85,7 +103,8 @@ jobs:
             | App | ${{ steps.deploy.outputs.web_url }} |
             | API | ${{ steps.deploy.outputs.api_url }} |
             | Workers | `${{ env.WEB_NAME }}`, `${{ env.API_NAME }}` |
-            | Database | Neon branch `${{ env.DB_BRANCH }}` (production's catalog, no users, migrated) |
+            | Database | Neon branch `${{ env.DB_BRANCH }}` (production's catalog, migrated, seeded) |
+            | Sign in | `admin@sipdex.io` or `user@sipdex.io`, password `Password123!` |
             | Commit | ${{ github.event.pull_request.head.sha }} |
 
             Refreshed on every push, deleted when the pull request is closed.

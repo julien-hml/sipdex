@@ -1,6 +1,7 @@
 // Creates (or reuses) the Neon branch of a pull request and writes its
-// connection string to $GITHUB_OUTPUT as `db_url`. Talks to the Neon API
-// directly so that errors are printed with Neon's own message.
+// connection strings to $GITHUB_OUTPUT as `db_url` and `db_pooled_url`, plus
+// `created=true` when the branch is new. Talks to the Neon API directly so
+// that errors are printed with Neon's own message.
 import { appendFileSync } from "node:fs"
 
 const { NEON_API_KEY, NEON_PROJECT_ID, PARENT, BRANCH, GITHUB_OUTPUT } =
@@ -48,18 +49,19 @@ if (!parent) {
 }
 
 let branch = branches.find((candidate) => candidate.name === BRANCH)
+const created = !branch
 
 if (branch) {
   console.log(`Reusing Neon branch ${BRANCH} (${branch.id})`)
 } else {
-  const created = await neon("/branches", {
+  const response = await neon("/branches", {
     method: "POST",
     body: JSON.stringify({
       branch: { name: BRANCH, parent_id: parent.id },
       endpoints: [{ type: "read_write" }],
     }),
   })
-  branch = created.branch
+  branch = response.branch
   console.log(`Created Neon branch ${BRANCH} (${branch.id}) from ${PARENT}`)
 }
 
@@ -79,4 +81,7 @@ const { uri: pooledUri } = await neon(`/connection_uri?${query}`)
 // (each invocation opens its own connections).
 console.log(`::add-mask::${uri}`)
 console.log(`::add-mask::${pooledUri}`)
-appendFileSync(GITHUB_OUTPUT, `db_url=${uri}\ndb_pooled_url=${pooledUri}\n`)
+appendFileSync(
+  GITHUB_OUTPUT,
+  `db_url=${uri}\ndb_pooled_url=${pooledUri}\ncreated=${created}\n`,
+)
