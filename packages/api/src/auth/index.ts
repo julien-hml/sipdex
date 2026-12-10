@@ -23,77 +23,98 @@ const MOBILE_ORIGINS = [
   ...(process.env.NODE_ENV === "production" ? [] : ["exp://", "exp://**"]),
 ]
 
-export const auth = betterAuth({
-  baseURL: env.BETTER_AUTH_URL,
-  secret: env.BETTER_AUTH_SECRET,
-  trustedOrigins: [...env.TRUSTED_ORIGINS, ...MOBILE_ORIGINS],
+const createAuth = () =>
+  betterAuth({
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [...env.TRUSTED_ORIGINS, ...MOBILE_ORIGINS],
 
-  hooks: {
-    // eslint-disable-next-line require-await, consistent-return
-    after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path.startsWith("/sign-up")) {
-        return ctx.json({ result: true })
-      }
-    }),
-  },
-
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    usePlural: true,
-    schema: { ...authSchema, ...oauthSchema, ...oauthTokensSchema },
-  }),
-
-  advanced: {
-    database: {
-      generateId: false,
+    hooks: {
+      // eslint-disable-next-line require-await, consistent-return
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path.startsWith("/sign-up")) {
+          return ctx.json({ result: true })
+        }
+      }),
     },
-  },
 
-  emailAndPassword: {
-    enabled: true,
-    autoSignIn: false,
-    requireEmailVerification: false,
-  },
-
-  // The JWT plugin only signs the MCP access tokens: its own /token route and
-  // set-auth-jwt header are not used by the apps.
-  disabledPaths: ["/token"],
-
-  plugins: [
-    expo(),
-    jwt({
-      disableSettingJwtHeader: true,
-      // Pluralised by the adapter to the `jwks` table (src/db/schema/oauth.ts).
-      schema: { jwks: { modelName: "jwk" } },
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      usePlural: true,
+      schema: { ...authSchema, ...oauthSchema, ...oauthTokensSchema },
     }),
-    // OAuth 2.1 provider for the admin MCP server (src/mcp): Claude registers
-    // itself (dynamic client registration), the admin signs in and approves it
-    // on the web app, and the access token is bound to MCP_RESOURCE.
-    mcp({
-      resource: MCP_RESOURCE,
-      loginPage: `${env.WEB_URL}/oauth/sign-in`,
-      consentPage: `${env.WEB_URL}/oauth/consent`,
-      allowDynamicClientRegistration: true,
-      allowUnauthenticatedClientRegistration: true,
-    }),
-    adminPlugin({
-      defaultRole: DEFAULT_ROLE,
-      adminRoles: [...ADMIN_ROLES],
-      ac,
-      roles: {
-        user,
-        admin,
-      },
-    }),
-  ],
 
-  user: {
-    additionalFields: {
-      role: {
-        type: [...ROLES],
-        defaultValue: DEFAULT_ROLE,
-        required: true,
+    advanced: {
+      database: {
+        generateId: false,
       },
     },
+
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: false,
+      requireEmailVerification: false,
+    },
+
+    // The JWT plugin only signs the MCP access tokens: its own /token route and
+    // set-auth-jwt header are not used by the apps.
+    disabledPaths: ["/token"],
+
+    plugins: [
+      expo(),
+      jwt({
+        disableSettingJwtHeader: true,
+        // Pluralised by the adapter to the `jwks` table (src/db/schema/oauth.ts).
+        schema: { jwks: { modelName: "jwk" } },
+      }),
+      // OAuth 2.1 provider for the admin MCP server (src/mcp): Claude registers
+      // itself (dynamic client registration), the admin signs in and approves it
+      // on the web app, and the access token is bound to MCP_RESOURCE.
+      mcp({
+        resource: MCP_RESOURCE,
+        loginPage: `${env.WEB_URL}/oauth/sign-in`,
+        consentPage: `${env.WEB_URL}/oauth/consent`,
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+      }),
+      adminPlugin({
+        defaultRole: DEFAULT_ROLE,
+        adminRoles: [...ADMIN_ROLES],
+        ac,
+        roles: {
+          user,
+          admin,
+        },
+      }),
+    ],
+
+    user: {
+      additionalFields: {
+        role: {
+          type: [...ROLES],
+          defaultValue: DEFAULT_ROLE,
+          required: true,
+        },
+      },
+    },
+  })
+
+type Auth = ReturnType<typeof createAuth>
+
+const instance: { auth?: Auth } = {}
+
+// Better Auth starts initialising as soon as it is created, and the mcp
+// plugin's initialisation queries the database (it seeds the MCP resource).
+// Workers forbid I/O outside a request, so the instance is created on first
+// use, inside the request that needs it.
+export const auth = new Proxy({} as Auth, {
+  get(_, property): unknown {
+    instance.auth ??= createAuth()
+
+    const value: unknown = Reflect.get(instance.auth, property, instance.auth)
+
+    return typeof value === "function"
+      ? (value as (...args: unknown[]) => unknown).bind(instance.auth)
+      : value
   },
 })

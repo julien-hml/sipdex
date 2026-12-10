@@ -15,15 +15,9 @@ import { tastingsRoutes } from "./routes/tastings"
 export const createApp = () => {
   const root = factory.createApp()
 
-  // OAuth discovery for the MCP server, outside /api: the authorization server
-  // metadata (/.well-known/oauth-authorization-server/api/auth) and the
-  // protected resource metadata (/.well-known/oauth-protected-resource/api/mcp)
-  // are both served by better-auth's mcp plugin.
-  root.get("/.well-known/*", (c) => auth.handler(c.req.raw))
-
-  const app = root.basePath("/api")
-
-  app.use(
+  // On the root rather than /api: the /.well-known routes below need the
+  // logger and context too (the error handler reads them).
+  root.use(
     "*",
     pinoLogger({ pino: logger }),
     cors({
@@ -42,6 +36,14 @@ export const createApp = () => {
       return next()
     },
   )
+
+  // OAuth discovery for the MCP server, outside /api: the authorization server
+  // metadata (/.well-known/oauth-authorization-server/api/auth) and the
+  // protected resource metadata (/.well-known/oauth-protected-resource/api/mcp)
+  // are both served by better-auth's mcp plugin.
+  root.get("/.well-known/*", (c) => auth.handler(c.req.raw))
+
+  const app = root.basePath("/api")
 
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 
