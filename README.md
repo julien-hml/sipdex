@@ -48,6 +48,9 @@ Neon database. See [docs/deploy.md](docs/deploy.md).
 `bash scripts/seed-countries.sh` adds the seed's countries to a remote database
 such as production: it asks for the database URL and deletes nothing.
 
+Admins can manage the catalogue from Claude through the API's MCP server: see
+[docs/mcp.md](docs/mcp.md).
+
 ## Quality gate
 
 A [Husky](https://typicode.github.io/husky/) pre-commit hook

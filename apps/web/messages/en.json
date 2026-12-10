@@ -152,5 +152,19 @@
         "imageRequired": "Please add an image"
       }
     }
+  },
+  "oauth": {
+    "signIn": {
+      "title": "Connect Claude to Sipdex",
+      "description": "Sign in with your Sipdex admin account to let Claude manage the drinks catalogue."
+    },
+    "consent": {
+      "title": "Allow access",
+      "description": "{client} wants to create drinks, brands and countries on Sipdex for you.",
+      "signedInAs": "Signed in as {email}",
+      "notAdmin": "Only admins can use the Sipdex tools: approving gives Claude no access with this account.",
+      "accept": "Allow",
+      "deny": "Deny"
+    }
   }
 }

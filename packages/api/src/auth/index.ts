@@ -1,11 +1,15 @@
 import { expo } from "@better-auth/expo"
+import { mcp } from "@better-auth/mcp"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
-import { admin as adminPlugin } from "better-auth/plugins"
+import { admin as adminPlugin, jwt } from "better-auth/plugins"
 import { db } from "../db"
-import * as schema from "../db/schema/auth"
+import * as authSchema from "../db/schema/auth"
+import * as oauthSchema from "../db/schema/oauth"
+import * as oauthTokensSchema from "../db/schema/oauth-tokens"
 import { env } from "../env"
+import { MCP_RESOURCE } from "../mcp/constants"
 import { ac, admin, user } from "./permissions"
 
 const ADMIN_ROLES = ["admin"] as const
@@ -36,7 +40,7 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
     usePlural: true,
-    schema,
+    schema: { ...authSchema, ...oauthSchema, ...oauthTokensSchema },
   }),
 
   advanced: {
@@ -51,8 +55,27 @@ export const auth = betterAuth({
     requireEmailVerification: false,
   },
 
+  // The JWT plugin only signs the MCP access tokens: its own /token route and
+  // set-auth-jwt header are not used by the apps.
+  disabledPaths: ["/token"],
+
   plugins: [
     expo(),
+    jwt({
+      disableSettingJwtHeader: true,
+      // Pluralised by the adapter to the `jwks` table (src/db/schema/oauth.ts).
+      schema: { jwks: { modelName: "jwk" } },
+    }),
+    // OAuth 2.1 provider for the admin MCP server (src/mcp): Claude registers
+    // itself (dynamic client registration), the admin signs in and approves it
+    // on the web app, and the access token is bound to MCP_RESOURCE.
+    mcp({
+      resource: MCP_RESOURCE,
+      loginPage: `${env.WEB_URL}/oauth/sign-in`,
+      consentPage: `${env.WEB_URL}/oauth/consent`,
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+    }),
     adminPlugin({
       defaultRole: DEFAULT_ROLE,
       adminRoles: [...ADMIN_ROLES],

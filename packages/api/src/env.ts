@@ -22,6 +22,9 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   MOBILE_ORIGIN: z.string(),
+  // Public URL of the web app: the MCP OAuth flow sends the admin there to
+  // sign in and approve Claude (apps/web/src/app/oauth).
+  WEB_URL: z.url().default("http://localhost:3001"),
 
   S3_URL: z.url(),
   S3_BUCKET_NAME: z.string(),

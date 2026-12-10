@@ -4,15 +4,23 @@ import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { useAppForm } from "@/components/form/app-form"
 import { authClient } from "@/lib/auth-client"
+import { oauthClient } from "@/lib/oauth-client"
 import { signInSchema } from "@/schemas/auth"
 
-export const SignInForm = () => {
+type SignInFormProps = {
+  // Sign in to resume an MCP OAuth authorization (src/app/oauth/sign-in):
+  // better-auth then redirects to the consent page or back to the client.
+  oauth?: boolean
+}
+
+export const SignInForm = ({ oauth = false }: SignInFormProps) => {
   const t = useTranslations()
   const form = useAppForm({
     defaultValues: { email: "", password: "" },
     validators: { onChange: signInSchema, onSubmit: signInSchema },
     onSubmit: async ({ value }) => {
-      const { error } = await authClient.signIn.email({
+      const client = oauth ? oauthClient : authClient
+      const { error } = await client.signIn.email({
         email: value.email.trim(),
         password: value.password,
       })
