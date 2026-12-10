@@ -1,11 +1,16 @@
-// Creates (or reuses) the Neon branch of a pull request and writes its
-// connection string to $GITHUB_OUTPUT as `db_url`. Talks to the Neon API
-// directly so that errors are printed with Neon's own message.
+// Gives a pull request a fresh copy of the PARENT Neon branch: creates its
+// branch on the first push, resets it to PARENT's current state on later ones.
+// Writes the connection strings to $GITHUB_OUTPUT as `db_url` and
+// `db_pooled_url`. Talks to the Neon API directly so that errors are printed
+// with Neon's own message.
 import { appendFileSync } from "node:fs"
+import { setTimeout as sleep } from "node:timers/promises"
 
 const { NEON_API_KEY, NEON_PROJECT_ID, PARENT, BRANCH, GITHUB_OUTPUT } =
   process.env
 const base = `https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}`
+const POLL_MS = 2000
+const MAX_POLLS = 90
 
 const fail = (message) => {
   console.error(`::error::${message}`)
@@ -38,6 +43,29 @@ const neon = async (path, init = {}) => {
   return body
 }
 
+// Branch creation and restores run as operations: migrations must wait for
+// them before connecting.
+const waitFor = async (operations = []) => {
+  for (const { id } of operations) {
+    for (let poll = 0; ; poll += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const { operation } = await neon(`/operations/${id}`)
+
+      if (operation.status === "finished" || operation.status === "skipped") {
+        break
+      }
+      if (["failed", "error", "cancelled"].includes(operation.status)) {
+        fail(`Neon operation ${operation.action} ${operation.status}.`)
+      }
+      if (poll >= MAX_POLLS) {
+        fail(`Neon operation ${operation.action} still ${operation.status}.`)
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(POLL_MS)
+    }
+  }
+}
+
 const { branches } = await neon("/branches")
 const parent = branches.find((branch) => branch.name === PARENT)
 
@@ -50,16 +78,23 @@ if (!parent) {
 let branch = branches.find((candidate) => candidate.name === BRANCH)
 
 if (branch) {
-  console.log(`Reusing Neon branch ${BRANCH} (${branch.id})`)
+  // Same branch and endpoint (so the same connection strings), PARENT's data.
+  const { operations } = await neon(`/branches/${branch.id}/restore`, {
+    method: "POST",
+    body: JSON.stringify({ source_branch_id: parent.id }),
+  })
+  await waitFor(operations)
+  console.log(`Reset Neon branch ${BRANCH} (${branch.id}) to ${PARENT}`)
 } else {
-  const created = await neon("/branches", {
+  const response = await neon("/branches", {
     method: "POST",
     body: JSON.stringify({
       branch: { name: BRANCH, parent_id: parent.id },
       endpoints: [{ type: "read_write" }],
     }),
   })
-  branch = created.branch
+  branch = response.branch
+  await waitFor(response.operations)
   console.log(`Created Neon branch ${BRANCH} (${branch.id}) from ${PARENT}`)
 }
 

@@ -5,9 +5,18 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-geist-sans);
+  --font-heading: var(--font-fraunces);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-plum: var(--plum);
+  --color-lime: var(--lime);
+  --color-tile-blue: var(--tile-blue);
+  --color-tile-yellow: var(--tile-yellow);
+  --color-tile-pink: var(--tile-pink);
+  --color-tile-lime: var(--tile-lime);
+  --color-tile-lilac: var(--tile-lilac);
+  --color-tile-orange: var(--tile-orange);
+  --animate-marquee: marquee 40s linear infinite;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,73 +57,85 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Blush paper and plum ink, with lime and flavour colours for energy. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.978 0.012 350);
+  --foreground: oklch(0.27 0.09 330);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.27 0.09 330);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.27 0.09 330);
+  --primary: oklch(0.27 0.09 330);
+  --primary-foreground: oklch(0.985 0.01 350);
+  --secondary: oklch(0.94 0.035 350);
+  --secondary-foreground: oklch(0.27 0.09 330);
+  --muted: oklch(0.95 0.02 350);
+  --muted-foreground: oklch(0.48 0.06 330);
+  --accent: oklch(0.94 0.035 350);
+  --accent-foreground: oklch(0.27 0.09 330);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.9 0.03 350);
+  --input: oklch(0.88 0.035 350);
+  --ring: oklch(0.6 0.12 330);
+  --chart-1: oklch(0.91 0.19 120);
+  --chart-2: oklch(0.67 0.15 262);
+  --chart-3: oklch(0.84 0.15 82);
+  --chart-4: oklch(0.8 0.12 350);
+  --chart-5: oklch(0.72 0.12 305);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.97 0.015 350);
+  --sidebar-foreground: oklch(0.27 0.09 330);
+  --sidebar-primary: oklch(0.27 0.09 330);
+  --sidebar-primary-foreground: oklch(0.985 0.01 350);
+  --sidebar-accent: oklch(0.94 0.035 350);
+  --sidebar-accent-foreground: oklch(0.27 0.09 330);
+  --sidebar-border: oklch(0.9 0.03 350);
+  --sidebar-ring: oklch(0.6 0.12 330);
+
+  /* Brand colours: the same in both themes. */
+  --plum: oklch(0.27 0.09 330);
+  --lime: oklch(0.91 0.19 120);
+  --tile-blue: oklch(0.67 0.15 262);
+  --tile-yellow: oklch(0.84 0.15 82);
+  --tile-pink: oklch(0.8 0.12 350);
+  --tile-lime: oklch(0.9 0.17 122);
+  --tile-lilac: oklch(0.72 0.12 305);
+  --tile-orange: oklch(0.77 0.14 45);
 }
 
+/* Night mode goes deep purple, with lime as the loud colour. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.22 0.085 322);
+  --foreground: oklch(0.97 0.015 350);
+  --card: oklch(0.27 0.095 322);
+  --card-foreground: oklch(0.97 0.015 350);
+  --popover: oklch(0.27 0.095 322);
+  --popover-foreground: oklch(0.97 0.015 350);
+  --primary: oklch(0.91 0.19 120);
+  --primary-foreground: oklch(0.22 0.085 322);
+  --secondary: oklch(0.33 0.1 320);
+  --secondary-foreground: oklch(0.97 0.015 350);
+  --muted: oklch(0.31 0.095 320);
+  --muted-foreground: oklch(0.8 0.05 330);
+  --accent: oklch(0.34 0.1 320);
+  --accent-foreground: oklch(0.97 0.015 350);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.91 0.19 120 / 70%);
+  --chart-1: oklch(0.91 0.19 120);
+  --chart-2: oklch(0.67 0.15 262);
+  --chart-3: oklch(0.84 0.15 82);
+  --chart-4: oklch(0.8 0.12 350);
+  --chart-5: oklch(0.72 0.12 305);
+  --sidebar: oklch(0.25 0.09 322);
+  --sidebar-foreground: oklch(0.97 0.015 350);
+  --sidebar-primary: oklch(0.91 0.19 120);
+  --sidebar-primary-foreground: oklch(0.22 0.085 322);
+  --sidebar-accent: oklch(0.34 0.1 320);
+  --sidebar-accent-foreground: oklch(0.97 0.015 350);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.91 0.19 120 / 70%);
 }
 
 @layer base {
@@ -126,5 +147,22 @@
   }
   html {
     @apply font-sans;
+  }
+  .font-heading {
+    font-variation-settings:
+      "SOFT" 100,
+      "WONK" 1;
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
   }
 }

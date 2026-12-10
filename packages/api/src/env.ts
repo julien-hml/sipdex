@@ -31,6 +31,13 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string(),
   S3_SECRET_ACCESS_KEY: z.string(),
   S3_PUBLIC_URL: z.string().endsWith("/"),
+  // Folder new uploads go to, e.g. `preview/` on PR previews so they stay
+  // apart from production's images in the shared bucket. Stored keys carry
+  // it, so reading images is unaffected.
+  S3_KEY_PREFIX: z
+    .string()
+    .regex(/^(?:[\w-]+\/)*$/u, "S3_KEY_PREFIX must be empty or end with /")
+    .default(""),
 })
 
 const parsed = envSchema.safeParse({

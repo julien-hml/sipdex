@@ -30,7 +30,10 @@ export const MainNav = () => {
   const items = NAV_ITEMS.filter(({ adminOnly }) => !adminOnly || isAdmin)
 
   return (
-    <nav aria-label={t("label")} className="ml-auto flex items-center gap-1">
+    <nav
+      aria-label={t("label")}
+      className="ml-auto flex items-center gap-1 rounded-full bg-card p-1 ring-1 ring-border"
+    >
       {items.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href)
 
@@ -40,8 +43,9 @@ export const MainNav = () => {
             href={href}
             aria-current={active ? "page" : false}
             className={cn(
-              "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              active && "bg-muted text-foreground",
+              "flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+              active &&
+                "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
             )}
           >
             <Icon className="size-4" aria-hidden />

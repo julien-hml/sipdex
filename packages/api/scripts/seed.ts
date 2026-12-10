@@ -1,7 +1,5 @@
 import { faker } from "@faker-js/faker"
 import "dotenv/config"
-import { eq } from "drizzle-orm"
-import { auth } from "../src/auth"
 import { db, pool } from "../src/db"
 import {
   brands as brandsTable,
@@ -15,7 +13,8 @@ import { resolveCountry } from "../src/lib/countries/resolve-country"
 import { logger } from "../src/lib/logger/logger"
 import { slugify } from "../src/lib/slugify/slugify"
 import { uploadImage } from "../src/storage"
-import { BRAND_SEED, COUNTRY_INPUTS, DRINK_SEED, USER_SEED } from "./seed-data"
+import { seedTastings, seedUsers } from "./accounts"
+import { BRAND_SEED, COUNTRY_INPUTS, DRINK_SEED } from "./seed-data"
 
 const clearData = async () => {
   await db.delete(tastings)
@@ -126,39 +125,6 @@ const seedDrinks = async (
   await db.insert(drinkCountries).values(links)
 
   return createdDrinks.map((d) => d.id)
-}
-
-const seedUsers = () =>
-  Promise.all(
-    USER_SEED.map(async ({ name, email, password, role }) => {
-      await auth.api.signUpEmail({ body: { name, email, password } })
-
-      const user = await db.query.users.findFirst({
-        where: eq(users.email, email),
-      })
-
-      if (!user) {
-        throw new Error(`User not found after sign-up: ${email}`)
-      }
-
-      if (role === "admin") {
-        await db.update(users).set({ role }).where(eq(users.id, user.id))
-      }
-
-      return user.id
-    }),
-  )
-
-const seedTastings = async (userIds: string[], drinkIds: string[]) => {
-  // 3 tastings per user, offset so the two users overlap on one flavour.
-  const values = userIds.flatMap((userId, userIndex) =>
-    [0, 1, 2].map((offset) => ({
-      userId,
-      drinkId: drinkIds[(userIndex * 2 + offset) % drinkIds.length],
-    })),
-  )
-
-  await db.insert(tastings).values(values)
 }
 
 const main = async () => {

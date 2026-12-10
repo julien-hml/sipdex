@@ -16,24 +16,27 @@ export const CountryList = ({ countries }: CountryListProps) => {
   const locale = useLocale()
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="countries">
-      <h2 id="countries" className="text-sm font-medium text-muted-foreground">
+    <section className="flex w-full flex-col gap-3" aria-labelledby="countries">
+      <h2
+        id="countries"
+        className="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+      >
         {t("countries", { count: countries.length })}
       </h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <ul className="flex flex-wrap gap-2">
         {countries.map(({ code }) => (
           <li
             key={code}
-            className="flex items-center gap-3 rounded-lg px-3 py-2 ring-1 ring-foreground/10"
+            className="flex items-center gap-2 rounded-full bg-card py-1.5 pr-4 pl-1.5 ring-1 ring-border"
           >
             <Image
               src={`/flags/${code.toUpperCase()}`}
               alt=""
               width={FLAG_WIDTH}
               height={FLAG_HEIGHT}
-              className="aspect-3/2 h-6 w-auto shrink-0 rounded-[3px] ring-1 ring-foreground/10"
+              className="aspect-square size-7 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
             />
-            <span className="min-w-0 text-sm leading-snug">
+            <span className="min-w-0 text-sm font-medium leading-snug">
               {getCountryName(code, locale)}
             </span>
           </li>
