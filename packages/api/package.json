@@ -20,6 +20,7 @@
     "db:studio": "drizzle-kit studio",
     "db:reset": "tsx scripts/db-reset.ts",
     "seed": "tsx scripts/seed.ts",
+    "seed:catalog": "tsx scripts/seed-catalog.ts",
     "seed:countries": "tsx scripts/seed-countries.ts",
     "db:seed-accounts": "tsx scripts/seed-accounts.ts"
   },
