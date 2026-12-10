@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@better-auth/oauth-provider": "1.7.0",
     "@sipdex/api": "workspace:*",
     "@tanstack/react-form": "^1.33.5",
     "@tanstack/react-query": "^5.101.2",

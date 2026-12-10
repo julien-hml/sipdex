@@ -12,7 +12,7 @@ export const uploadImage = async ({
   folder: string
   name: string
 }) => {
-  const key = `${folder}/${name}`
+  const key = `${env.S3_KEY_PREFIX}${folder}/${name}`
 
   const command = new PutObjectCommand({
     Bucket: env.S3_BUCKET_NAME,

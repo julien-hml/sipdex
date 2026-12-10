@@ -22,12 +22,22 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   MOBILE_ORIGIN: z.string(),
+  // Public URL of the web app: the MCP OAuth flow sends the admin there to
+  // sign in and approve Claude (apps/web/src/app/oauth).
+  WEB_URL: z.url().default("http://localhost:3001"),
 
   S3_URL: z.url(),
   S3_BUCKET_NAME: z.string(),
   S3_ACCESS_KEY_ID: z.string(),
   S3_SECRET_ACCESS_KEY: z.string(),
   S3_PUBLIC_URL: z.string().endsWith("/"),
+  // Folder new uploads go to, e.g. `preview/` on PR previews so they stay
+  // apart from production's images in the shared bucket. Stored keys carry
+  // it, so reading images is unaffected.
+  S3_KEY_PREFIX: z
+    .string()
+    .regex(/^(?:[\w-]+\/)*$/u, "S3_KEY_PREFIX must be empty or end with /")
+    .default(""),
 })
 
 const parsed = envSchema.safeParse({

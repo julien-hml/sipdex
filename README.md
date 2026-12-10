@@ -45,6 +45,12 @@ GitHub Actions deploys the API and the web app to Cloudflare Workers: `main` to
 production and every pull request to its own preview, each on a branch of one
 Neon database. See [docs/deploy.md](docs/deploy.md).
 
+`bash scripts/seed-countries.sh` adds every country to a remote database
+such as production: it asks for the database URL and deletes nothing.
+
+Admins can manage the catalogue from Claude through the API's MCP server: see
+[docs/mcp.md](docs/mcp.md).
+
 ## Quality gate
 
 A [Husky](https://typicode.github.io/husky/) pre-commit hook

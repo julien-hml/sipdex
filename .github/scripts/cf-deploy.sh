@@ -9,6 +9,7 @@
 #   DATABASE_URL         the database the API uses (pooled connection string)
 #   BETTER_AUTH_SECRET, S3_URL, S3_BUCKET_NAME, S3_ACCESS_KEY_ID,
 #   S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL   the API's other secrets
+#   S3_KEY_PREFIX        optional folder for new uploads (`preview/` on PRs)
 #
 # The secrets are uploaded with the code (--secrets-file): the API reads them
 # when the Worker starts, so even its first deploy has them. Writes api_url
@@ -41,12 +42,14 @@ PUBLIC_API_URL=$api_url PUBLIC_WEB_URL=$web_url node -e '
     BASE_URL: e.PUBLIC_API_URL,
     BETTER_AUTH_URL: e.PUBLIC_API_URL,
     TRUSTED_ORIGINS: e.PUBLIC_WEB_URL,
+    WEB_URL: e.PUBLIC_WEB_URL,
     BETTER_AUTH_SECRET: e.BETTER_AUTH_SECRET,
     S3_URL: e.S3_URL,
     S3_BUCKET_NAME: e.S3_BUCKET_NAME,
     S3_ACCESS_KEY_ID: e.S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY: e.S3_SECRET_ACCESS_KEY,
     S3_PUBLIC_URL: e.S3_PUBLIC_URL,
+    S3_KEY_PREFIX: e.S3_KEY_PREFIX,
   }
   // Unset ones are left out: the Worker keeps what an earlier deploy set.
   process.stdout.write(JSON.stringify(

@@ -20,8 +20,8 @@ export const SettingsLink = () => {
       aria-current={active ? "page" : false}
       className={cn(
         buttonVariants({ variant: "ghost", size: "icon-lg" }),
-        "text-muted-foreground",
-        active && "bg-muted text-foreground",
+        "size-11 rounded-full bg-card text-muted-foreground ring-1 ring-border",
+        active && "bg-primary text-primary-foreground hover:bg-primary/90",
       )}
     >
       <Settings className="size-4.5" />

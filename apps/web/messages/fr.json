@@ -9,12 +9,15 @@
     "home": "Accueil",
     "profile": "Profil",
     "settings": "Paramètres",
-    "admin": "Admin"
+    "admin": "Admin",
+    "ticker": "Goûtez le monde, une canette à la fois"
   },
   "home": {
     "title": "Boissons",
     "subtitle": "Tous les parfums du catalogue, de toutes les marques et de tous les pays.",
-    "empty": "Aucune boisson pour le moment"
+    "empty": "Aucune boisson pour le moment",
+    "kicker": "Le catalogue des boissons",
+    "tape": "Tous les parfums · Toutes les marques · Tous les pays"
   },
   "drink": {
     "markTasted": "Marquer comme goûté",
@@ -151,6 +154,20 @@
         "countriesRequired": "Veuillez sélectionner au moins un pays",
         "imageRequired": "Veuillez ajouter une image"
       }
+    }
+  },
+  "oauth": {
+    "signIn": {
+      "title": "Connecter Claude à Sipdex",
+      "description": "Connectez-vous avec votre compte admin Sipdex pour permettre à Claude de gérer le catalogue de boissons."
+    },
+    "consent": {
+      "title": "Autoriser l’accès",
+      "description": "{client} souhaite créer des boissons, des marques et des pays sur Sipdex en votre nom.",
+      "signedInAs": "Connecté en tant que {email}",
+      "notAdmin": "Seuls les admins peuvent utiliser les outils Sipdex : autoriser ne donne aucun accès à Claude avec ce compte.",
+      "accept": "Autoriser",
+      "deny": "Refuser"
     }
   }
 }

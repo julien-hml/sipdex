@@ -1,6 +1,4 @@
 import { HeadObjectCommand } from "@aws-sdk/client-s3"
-import countryList from "i18n-iso-countries"
-import enLocale from "i18n-iso-countries/langs/en.json" with { type: "json" }
 import { crc32, deflateSync } from "node:zlib"
 import { db } from "../src/db"
 import { brands, countries, drinkCountries, drinks } from "../src/db/schema"
@@ -9,8 +7,7 @@ import { slugify } from "../src/lib/slugify/slugify"
 import { s3 } from "../src/lib/storage/s3"
 import { uploadImage } from "../src/storage"
 import { BRANDS, DRINKS } from "./catalog-data"
-
-countryList.registerLocale(enLocale)
+import { COUNTRIES } from "./country-list"
 
 const SIZE = 512
 
@@ -60,28 +57,20 @@ const exists = async (key: string) => {
   }
 }
 
-// Uploads the placeholder unless an image is already stored under the key.
+// Uploads the placeholder unless an image is already stored under the key
+// (which uploadImage prefixes with S3_KEY_PREFIX).
 const ensureImage = async (folder: string, name: string, color: string) => {
-  const key = `${folder}/${name}`
+  const key = `${env.S3_KEY_PREFIX}${folder}/${name}`
 
-  if (!(await exists(key))) {
-    await uploadImage({ image: placeholder(color), folder, name })
+  if (await exists(key)) {
+    return key
   }
 
-  return key
+  return uploadImage({ image: placeholder(color), folder, name })
 }
 
 const seedCountries = async () => {
-  await db
-    .insert(countries)
-    .values(
-      Object.keys(countryList.getAlpha2Codes()).flatMap((code) => {
-        const name = countryList.getName(code, "en")
-
-        return name ? [{ code, name }] : []
-      }),
-    )
-    .onConflictDoNothing()
+  await db.insert(countries).values(COUNTRIES).onConflictDoNothing()
 
   const rows = await db.select().from(countries)
 

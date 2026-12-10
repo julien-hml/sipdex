@@ -9,12 +9,15 @@
     "home": "Home",
     "profile": "Profile",
     "settings": "Settings",
-    "admin": "Admin"
+    "admin": "Admin",
+    "ticker": "Taste the world, one can at a time"
   },
   "home": {
     "title": "Drinks",
     "subtitle": "Every flavour in the catalogue, from every brand and country.",
-    "empty": "No drinks yet"
+    "empty": "No drinks yet",
+    "kicker": "The drink catalogue",
+    "tape": "Every flavour · Every brand · Every country"
   },
   "drink": {
     "markTasted": "Mark as tasted",
@@ -151,6 +154,20 @@
         "countriesRequired": "Please select at least one country",
         "imageRequired": "Please add an image"
       }
+    }
+  },
+  "oauth": {
+    "signIn": {
+      "title": "Connect Claude to Sipdex",
+      "description": "Sign in with your Sipdex admin account to let Claude manage the drinks catalogue."
+    },
+    "consent": {
+      "title": "Allow access",
+      "description": "{client} wants to create drinks, brands and countries on Sipdex for you.",
+      "signedInAs": "Signed in as {email}",
+      "notAdmin": "Only admins can use the Sipdex tools: approving gives Claude no access with this account.",
+      "accept": "Allow",
+      "deny": "Deny"
     }
   }
 }
