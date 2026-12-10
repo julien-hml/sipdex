@@ -155,5 +155,19 @@
         "imageRequired": "Veuillez ajouter une image"
       }
     }
+  },
+  "oauth": {
+    "signIn": {
+      "title": "Connecter Claude à Sipdex",
+      "description": "Connectez-vous avec votre compte admin Sipdex pour permettre à Claude de gérer le catalogue de boissons."
+    },
+    "consent": {
+      "title": "Autoriser l’accès",
+      "description": "{client} souhaite créer des boissons, des marques et des pays sur Sipdex en votre nom.",
+      "signedInAs": "Connecté en tant que {email}",
+      "notAdmin": "Seuls les admins peuvent utiliser les outils Sipdex : autoriser ne donne aucun accès à Claude avec ce compte.",
+      "accept": "Autoriser",
+      "deny": "Refuser"
+    }
   }
 }
