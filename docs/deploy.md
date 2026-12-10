@@ -11,13 +11,13 @@ project whose branches hold every database:
 ```text
 Neon project `sipdex`
 └── main (default)           production
-    └── preview              production's catalog, without users
-        └── preview/pr-<n>   one per pull request, deleted when it closes
+    └── preview              production's catalog + test accounts, no real users
+        └── preview/pr-<n>   one per pull request: a fresh copy on each push
 ```
 
 ```text
 push to main  -> production  migrate main -> sipdex-api, sipdex -> smoke test
-pull request  -> preview     branch preview/pr-<n> -> migrate -> sipdex-api-pr-<n>, sipdex-pr-<n> -> comment
+pull request  -> preview     copy preview to preview/pr-<n> -> migrate -> sipdex-api-pr-<n>, sipdex-pr-<n> -> comment
 ```
 
 Workers live on `https://<name>.<subdomain>.workers.dev`; production can use
@@ -43,7 +43,8 @@ with `gh` signed in. With a Cloudflare API token and a Neon API key it:
 3. creates the R2 bucket `sipdex-images` and its public URL, and sets the S3
    secrets;
 4. creates the Neon project and migrates production;
-5. creates the `preview` branch and removes the users from it;
+5. creates the `preview` branch, removes the users from it and seeds the
+   test accounts;
 6. sets the database secrets, optional custom domains, and turns the deploys
    on: it can deploy `main` and the open PRs.
 
@@ -57,7 +58,8 @@ The API uses the S3 API (`@aws-sdk/client-s3`), pointed at R2: `S3_URL` is
 `https://<account id>.r2.cloudflarestorage.com` and the access keys come from
 an R2 API token. Production and previews share the `sipdex-images` bucket,
 because preview databases copy production's catalog, which points at its
-images; uploads made on a preview land there too. The database stores image
+images. Uploads made on a preview go to its `preview/` folder
+(`S3_KEY_PREFIX`), apart from production's images. The database stores image
 keys and the API builds the URLs from `S3_PUBLIC_URL`. Locally, RustFS is the
 storage (`pnpm docker:up`).
 
@@ -79,7 +81,9 @@ API tokens).
 
 Create a project `sipdex` in the region nearest most users. Its default branch
 is production: `pnpm db:migrate` it. Branch `preview` from it and run
-`DELETE FROM users; DELETE FROM verifications;` on `preview`. No branch may
+`DELETE FROM users; DELETE FROM verifications;` on `preview`, then seed the
+test accounts:
+`DATABASE_URL=<preview> pnpm --filter @sipdex/api db:seed-accounts`. No branch may
 have an expiration date: Neon cannot copy branches from one.
 
 ### GitHub Actions
@@ -111,10 +115,17 @@ redeploys without a new commit.
 
 ## PR previews
 
-Each push to a pull request reuses its Neon branch (data created while testing
-survives), applies its migrations, redeploys both Workers under the same names
-and updates a sticky comment with the URLs. Closing the PR deletes the Workers
-and the branch.
+Each push to a pull request gives it a fresh copy of `preview`: the first push
+creates its Neon branch, later ones reset it to `preview` (data created while
+testing is lost). Then it applies the PR's migrations, redeploys both Workers
+under the same names and updates a sticky comment with the URLs. Closing the PR
+deletes the Workers and the branch.
+
+`preview` carries the seed accounts, so every PR has them: `admin@sipdex.io`
+and `user@sipdex.io`, password `Password123!`
+([seed-data.ts](../packages/api/scripts/seed-data.ts)), with a few tastings.
+Anyone with a preview URL can sign in with them, admin included: previews hold
+no real user data, and their uploads stay in `preview/`.
 
 ## Locally on Workers
 
